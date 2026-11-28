@@ -1,6 +1,6 @@
 # Direct dependencies
 
-Versions are pinned by `Cargo.lock`; license identifiers below come from the downloaded crate package manifests. Maintenance/release cadence was not individually audited before this foundation build. Reassess upstream activity before a release.
+Versions are pinned by `Cargo.lock`; license identifiers below come from the downloaded crate package manifests. Upstream maintenance and release cadence were not individually audited in this phase; reassess before packaging a release.
 
 | Crate | Version | Purpose in this phase | Declared license |
 |---|---:|---|---|
@@ -22,4 +22,4 @@ Versions are pinned by `Cargo.lock`; license identifiers below come from the dow
 | `uuid` | 1.x | Format the offline profile UUID. | MIT OR Apache-2.0 |
 | `zip` | 2.6.1 | Read and safely extract native library archives. | MIT |
 
-HTTP, database, account, archive, and notification crates are deferred until phases that use those features.
+Database, account, and notification crates are deferred until phases that use those features.
