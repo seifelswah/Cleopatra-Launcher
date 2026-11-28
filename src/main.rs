@@ -1,4 +1,5 @@
 mod app;
+pub mod minecraft;
 mod storage;
 mod system;
 mod ui;
@@ -97,6 +98,19 @@ fn main() -> eframe::Result {
                         None
                     });
                     let _ = event_tx.send(app::Event::GameDirectoryPicked(result));
+                }
+                app::Command::LoadVersions => {
+                    let cache = dirs
+                        .as_ref()
+                        .map(|d| d.cache_dir().join("minecraft").join("metadata"));
+                    if let Some(cache) = cache {
+                        let result = minecraft::load_versions(cache).await;
+                        let _ = event_tx.send(app::Event::VersionsLoaded(result));
+                    } else {
+                        let _ = event_tx.send(app::Event::VersionsLoaded(Err(
+                            "XDG cache directory is unavailable".into(),
+                        )));
+                    }
                 }
             }
         }

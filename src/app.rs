@@ -7,12 +7,14 @@ pub enum Command {
     SaveSettings(Settings),
     OpenLogs,
     PickGameDirectory,
+    LoadVersions,
 }
 #[derive(Debug)]
 pub enum Event {
     SettingsLoaded(Result<Settings, String>),
     SettingsSaved(Result<(), String>),
     GameDirectoryPicked(Option<String>),
+    VersionsLoaded(Result<Vec<crate::minecraft::VersionEntry>, String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +46,9 @@ pub struct App {
     events: Receiver<Event>,
     logo: Option<egui::TextureHandle>,
     loaded: bool,
+    versions: Vec<crate::minecraft::VersionEntry>,
+    versions_requested: bool,
+    selected_version: String,
 }
 impl App {
     pub fn new(
@@ -60,6 +65,9 @@ impl App {
             events,
             logo,
             loaded: false,
+            versions: Vec::new(),
+            versions_requested: false,
+            selected_version: String::new(),
         }
     }
     fn handle_events(&mut self, ctx: &egui::Context) {
@@ -81,6 +89,12 @@ impl App {
                     self.persist();
                 }
                 Event::GameDirectoryPicked(None) => {}
+                Event::VersionsLoaded(Ok(versions)) => {
+                    self.selected_version =
+                        versions.first().map(|v| v.id.clone()).unwrap_or_default();
+                    self.versions = versions;
+                }
+                Event::VersionsLoaded(Err(error)) => self.error = Some(error),
             }
             ctx.request_repaint();
         }
@@ -284,9 +298,42 @@ impl eframe::App for App {
                     }
                 }
                 Page::Home => {
-                    ui.label("No instance selected.");
+                    ui.label("Vanilla versions from Mojang");
+                    ui.add_space(8.0);
+                    if self.versions.is_empty() {
+                        ui.label("Loading version list…");
+                        if !self.versions_requested {
+                            self.versions_requested = true;
+                            if self.commands.send(Command::LoadVersions).is_err() {
+                                self.error = Some("Could not queue version list request.".into());
+                            }
+                        }
+                    } else {
+                        egui::ComboBox::from_id_salt("vanilla-version")
+                            .selected_text(&self.selected_version)
+                            .show_ui(ui, |ui| {
+                                for version in &self.versions {
+                                    ui.selectable_value(
+                                        &mut self.selected_version,
+                                        version.id.clone(),
+                                        &version.id,
+                                    )
+                                    .on_hover_text(format!(
+                                        "Official metadata SHA-1: {}",
+                                        version.sha1
+                                    ));
+                                }
+                            });
+                        if let Some(selected) =
+                            self.versions.iter().find(|v| v.id == self.selected_version)
+                        {
+                            ui.label(format!("{} metadata selected", selected.kind))
+                                .on_hover_text(&selected.url);
+                        }
+                        ui.label("Installation and launch are being prepared.");
+                    }
                     ui.add_enabled(false, egui::Button::new("PLAY"))
-                        .on_hover_text("Not implemented yet");
+                        .on_hover_text("Installation and Java detection are not implemented yet");
                 }
                 _ => {
                     ui.label(match self.page {
