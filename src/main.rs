@@ -120,7 +120,7 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Cleopatra Launcher")
             .with_inner_size([1120.0, 760.0])
-            .with_min_inner_size([960.0, 600.0]),
+            .with_min_inner_size([480.0, 320.0]),
         ..Default::default()
     };
     let result = eframe::run_native(
