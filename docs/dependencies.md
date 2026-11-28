@@ -15,9 +15,11 @@ Versions are pinned by `Cargo.lock`; license identifiers below come from the dow
 | `tracing` | 0.1.44 | Structured application error logging. | MIT |
 | `tracing-appender` | 0.2.5 | Non-blocking daily rotating log file writer. | MIT |
 | `tracing-subscriber` | 0.3.23 | Format and filter file/debug logging. | MIT |
-| `reqwest` | 0.12.28 | HTTPS client with rustls for Mojang version metadata. | MIT OR Apache-2.0 |
+| `reqwest` | 0.12.28 | HTTPS client with rustls for Mojang metadata and game downloads. | MIT OR Apache-2.0 |
 | `serde_json` | 1.0.154 | Parse version manifest and version JSON. | MIT OR Apache-2.0 |
+| `sha1` | 0.10.7 | Verify version metadata, client, libraries, assets and logging files. | MIT OR Apache-2.0 |
 | `md-5` | 0.10.6 | Offline profile UUID generation. | MIT OR Apache-2.0 |
 | `uuid` | 1.x | Format the offline profile UUID. | MIT OR Apache-2.0 |
+| `zip` | 2.6.1 | Read and safely extract native library archives. | MIT |
 
 HTTP, database, account, archive, and notification crates are deferred until phases that use those features.

@@ -61,8 +61,8 @@ src/
 - Geometric single-color SVG logo: straight lines and one arc; no pharaohs, pyramids, scarabs, ankhs, hieroglyph borders or gold gradients.
 - Hover/focus changes background or border only; focus ring 1 px accent. Animations off except 120 ms hover/progress; honor reduce motion.
 - Empty states: one short sentence and one real action. Copy plain and specific. Errors explain actual failure and available action.
-- Fixed 220 px sidebar with wordmark/nav/account block. 28 px text-only status bar with selected instance, launch state, active downloads and latest error.
-- Minimum 960x600; hold at 150% and 200% scale.
+- 220 px sidebar with wordmark/nav/account block, collapsing to an icon rail in narrow windows. 28 px text-only status bar with selected instance, launch state, active downloads and latest error.
+- Support windows down to 480x320 and adapt content at 150% and 200% scale.
 - For UI changes, run and capture a 1280x800 screenshot per screen and check palette, spacing, clipping, emoji and placeholder text. State explicitly if unavailable.
 
 ## Workflow and done

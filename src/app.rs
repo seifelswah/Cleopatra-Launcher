@@ -8,6 +8,8 @@ pub enum Command {
     OpenLogs,
     PickGameDirectory,
     LoadVersions,
+    InstallVersion(crate::minecraft::VersionEntry, Option<String>, usize),
+    LaunchGame(crate::minecraft::installer::InstallReport, String),
 }
 #[derive(Debug)]
 pub enum Event {
@@ -15,6 +17,19 @@ pub enum Event {
     SettingsSaved(Result<(), String>),
     GameDirectoryPicked(Option<String>),
     VersionsLoaded(Result<Vec<crate::minecraft::VersionEntry>, String>),
+    InstallProgress(usize, usize, String),
+    InstallationFinished(Result<crate::minecraft::installer::InstallReport, String>),
+    GameState(GameState),
+    GameLog(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameState {
+    Idle,
+    Starting,
+    Running,
+    Exited,
+    Crashed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +63,13 @@ pub struct App {
     loaded: bool,
     versions: Vec<crate::minecraft::VersionEntry>,
     versions_requested: bool,
+    versions_load_failed: bool,
     selected_version: String,
+    username: String,
+    install_progress: Option<(usize, usize, String)>,
+    installed: Option<crate::minecraft::installer::InstallReport>,
+    game_state: GameState,
+    game_logs: std::collections::VecDeque<String>,
 }
 impl App {
     pub fn new(
@@ -67,7 +88,13 @@ impl App {
             loaded: false,
             versions: Vec::new(),
             versions_requested: false,
+            versions_load_failed: false,
             selected_version: String::new(),
+            username: String::new(),
+            install_progress: None,
+            installed: None,
+            game_state: GameState::Idle,
+            game_logs: std::collections::VecDeque::new(),
         }
     }
     fn handle_events(&mut self, ctx: &egui::Context) {
@@ -86,15 +113,38 @@ impl App {
                 Event::SettingsSaved(Ok(())) => {}
                 Event::GameDirectoryPicked(Some(path)) => {
                     self.settings.game_directory = Some(path);
+                    self.installed = None;
                     self.persist();
                 }
                 Event::GameDirectoryPicked(None) => {}
                 Event::VersionsLoaded(Ok(versions)) => {
+                    self.versions_load_failed = false;
                     self.selected_version =
                         versions.first().map(|v| v.id.clone()).unwrap_or_default();
                     self.versions = versions;
                 }
-                Event::VersionsLoaded(Err(error)) => self.error = Some(error),
+                Event::VersionsLoaded(Err(error)) => {
+                    self.versions_load_failed = true;
+                    self.error = Some(error);
+                }
+                Event::InstallProgress(done, total, path) => {
+                    self.install_progress = Some((done, total, path));
+                }
+                Event::InstallationFinished(Ok(report)) => {
+                    self.install_progress = None;
+                    self.installed = Some(report);
+                }
+                Event::InstallationFinished(Err(error)) => {
+                    self.install_progress = None;
+                    self.error = Some(error);
+                }
+                Event::GameState(state) => self.game_state = state,
+                Event::GameLog(line) => {
+                    if self.game_logs.len() == 500 {
+                        self.game_logs.pop_front();
+                    }
+                    self.game_logs.push_back(line);
+                }
             }
             ctx.request_repaint();
         }
@@ -215,10 +265,19 @@ impl eframe::App for App {
                                 .size(12.0)
                                 .color(crate::ui::theme::WARNING),
                         );
+                        let profile_label = if self.username.is_empty() {
+                            "No offline profile"
+                        } else {
+                            "Offline profile"
+                        };
                         ui.label(
-                            egui::RichText::new("No account selected")
-                                .color(crate::ui::theme::TEXT_FAINT),
+                            egui::RichText::new(profile_label).color(crate::ui::theme::TEXT_FAINT),
                         );
+                        if !self.username.is_empty() {
+                            ui.label(
+                                egui::RichText::new(&self.username).color(crate::ui::theme::TEXT),
+                            );
+                        }
                         ui.add_space(12.0);
                     });
                 }
@@ -233,12 +292,28 @@ impl eframe::App for App {
                     }
                     let (dot_rect, _) =
                         ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                    let state_color = match self.game_state {
+                        GameState::Idle => crate::ui::theme::TEXT_FAINT,
+                        GameState::Starting => crate::ui::theme::WARNING,
+                        GameState::Running | GameState::Exited => crate::ui::theme::SUCCESS,
+                        GameState::Crashed => crate::ui::theme::ERROR,
+                    };
                     ui.painter()
-                        .circle_filled(dot_rect.center(), 3.0, crate::ui::theme::SUCCESS);
-                    ui.label("Idle");
+                        .circle_filled(dot_rect.center(), 3.0, state_color);
+                    ui.label(match self.game_state {
+                        GameState::Idle => "Idle",
+                        GameState::Starting => "Starting",
+                        GameState::Running => "Running",
+                        GameState::Exited => "Exited",
+                        GameState::Crashed => "Crashed",
+                    });
                     if !compact {
                         ui.separator();
-                        ui.label("0 downloads");
+                        ui.label(if self.install_progress.is_some() {
+                            "Installing"
+                        } else {
+                            "0 downloads"
+                        });
                     }
                     if let Some(error) = &self.error {
                         ui.separator();
@@ -317,7 +392,7 @@ impl eframe::App for App {
                                     )
                                     .wrap(),
                                 );
-                                if ui.button("Choose folder").clicked()
+                                if ui.add_enabled(self.install_progress.is_none(), egui::Button::new("Choose folder")).clicked()
                                     && self.commands.send(Command::PickGameDirectory).is_err()
                                 {
                                     self.error = Some("Could not queue the folder picker.".into());
@@ -349,8 +424,17 @@ impl eframe::App for App {
                             ui.label("Vanilla versions from Mojang");
                             ui.add_space(8.0);
                             if self.versions.is_empty() {
-                                ui.label("Loading version list…");
-                                if !self.versions_requested {
+                                if self.versions_load_failed {
+                                    ui.label("Could not load Mojang's version list.");
+                                    if ui.button("Retry").clicked() {
+                                        self.versions_load_failed = false;
+                                        self.versions_requested = false;
+                                        self.error = None;
+                                    }
+                                } else {
+                                    ui.label("Loading version list…");
+                                }
+                                if !self.versions_requested && !self.versions_load_failed {
                                     self.versions_requested = true;
                                     if self.commands.send(Command::LoadVersions).is_err() {
                                         self.error =
@@ -358,33 +442,161 @@ impl eframe::App for App {
                                     }
                                 }
                             } else {
-                                egui::ComboBox::from_id_salt("vanilla-version")
-                                    .selected_text(&self.selected_version)
-                                    .show_ui(ui, |ui| {
-                                        for version in &self.versions {
-                                            ui.selectable_value(
-                                                &mut self.selected_version,
-                                                version.id.clone(),
-                                                &version.id,
-                                            )
-                                            .on_hover_text(format!(
-                                                "Official metadata SHA-1: {}",
-                                                version.sha1
-                                            ));
-                                        }
-                                    });
+                                let previous = self.selected_version.clone();
+                                ui.add_enabled_ui(
+                                    self.install_progress.is_none()
+                                        && !matches!(self.game_state, GameState::Starting | GameState::Running),
+                                    |ui| {
+                                        egui::ComboBox::from_id_salt("vanilla-version")
+                                            .selected_text(&self.selected_version)
+                                            .show_ui(ui, |ui| {
+                                                for version in &self.versions {
+                                                    ui.selectable_value(
+                                                        &mut self.selected_version,
+                                                        version.id.clone(),
+                                                        &version.id,
+                                                    )
+                                                    .on_hover_text(format!("Official metadata SHA-1: {}", version.sha1));
+                                                }
+                                            });
+                                    },
+                                );
+                                if previous != self.selected_version {
+                                    self.installed = None;
+                                }
                                 if let Some(selected) =
                                     self.versions.iter().find(|v| v.id == self.selected_version)
                                 {
                                     ui.label(format!("{} metadata selected", selected.kind))
                                         .on_hover_text(&selected.url);
+                                    ui.add_space(8.0);
+                                    ui.label("Offline profile");
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.text_edit_singleline(&mut self.username)
+                                            .on_hover_text("3–16 letters, numbers, or underscores");
+                                        ui.label("Offline");
+                                    });
+                                    ui.label("Offline mode may not connect to servers that require a signed-in Minecraft account.");
+                                    let valid_name = (3..=16).contains(&self.username.len())
+                                        && self
+                                            .username
+                                            .bytes()
+                                            .all(|c| c.is_ascii_alphanumeric() || c == b'_');
+                                    if self.installed.is_none() {
+                                        if ui
+                                            .add_enabled(
+                                                valid_name && self.install_progress.is_none(),
+                                                egui::Button::new("Install"),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.error = None;
+                                            if self
+                                                .commands
+                                                .send(Command::InstallVersion(
+                                                    selected.clone(),
+                                                    self.settings.game_directory.clone(),
+                                                    self.settings.download_concurrency as usize,
+                                                ))
+                                                .is_err()
+                                            {
+                                                self.error = Some(
+                                                    "Could not queue the installation.".into(),
+                                                );
+                                            } else {
+                                                self.install_progress =
+                                                    Some((0, 1, "Preparing installation".into()));
+                                            }
+                                        }
+                                        if !valid_name {
+                                            ui.label(
+                                                "Enter an offline username to install and launch.",
+                                            );
+                                        }
+                                    } else if let Some(report) = self.installed.clone() {
+                                        let can_launch = valid_name
+                                            && !matches!(
+                                                self.game_state,
+                                                GameState::Starting | GameState::Running
+                                            );
+                                        if ui
+                                            .add_enabled(can_launch, egui::Button::new("PLAY"))
+                                            .clicked()
+                                        {
+                                            self.game_state = GameState::Starting;
+                                            if self
+                                                .commands
+                                                .send(Command::LaunchGame(
+                                                    report.clone(),
+                                                    self.username.clone(),
+                                                ))
+                                                .is_err()
+                                            {
+                                                self.game_state = GameState::Crashed;
+                                                self.error =
+                                                    Some("Could not queue game launch.".into());
+                                            }
+                                        }
+                                        ui.label(format!("{} · Offline", self.selected_version));
+                                        if ui
+                                            .add_enabled(
+                                                self.game_state != GameState::Starting
+                                                    && self.game_state != GameState::Running,
+                                                egui::Button::new("Verify / repair installation"),
+                                            )
+                                            .clicked()
+                                        {
+                                            if self
+                                                .commands
+                                                .send(Command::InstallVersion(
+                                                    selected.clone(),
+                                                    Some(report.game_dir.display().to_string()),
+                                                    self.settings.download_concurrency as usize,
+                                                ))
+                                                .is_ok()
+                                            {
+                                                self.installed = None;
+                                                self.install_progress = Some((
+                                                    0,
+                                                    1,
+                                                    "Verifying installed files".into(),
+                                                ));
+                                                self.error = None;
+                                            } else {
+                                                self.error = Some(
+                                                    "Could not queue installation verification."
+                                                        .into(),
+                                                );
+                                            }
+                                        }
+                                    }
                                 }
-                                ui.label("Installation and launch are being prepared.");
                             }
-                            ui.add_enabled(false, egui::Button::new("PLAY"))
-                                .on_hover_text(
-                                    "Installation and Java detection are not implemented yet",
+                            if let Some((done, total, path)) = &self.install_progress {
+                                ui.add(
+                                    egui::ProgressBar::new(if *total == 0 {
+                                        0.0
+                                    } else {
+                                        *done as f32 / *total as f32
+                                    })
+                                    .show_percentage(),
                                 );
+                                ui.label(format!("Installing {done}/{total}: {path}"));
+                            }
+                            if !self.game_logs.is_empty() {
+                                ui.add_space(12.0);
+                                ui.label(egui::RichText::new("Game log").strong());
+                                egui::ScrollArea::vertical()
+                                    .max_height(240.0)
+                                    .stick_to_bottom(true)
+                                    .show(ui, |ui| {
+                                        for line in &self.game_logs {
+                                            ui.label(
+                                                egui::RichText::new(line).monospace().size(12.0),
+                                            );
+                                        }
+                                    });
+                            }
                         }
                         _ => {
                             ui.label(match self.page {
