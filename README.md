@@ -34,6 +34,15 @@ cargo build --release
 
 Official inclusion in each distribution's repository is tracked in `docs/packaging.md`.
 
+## Screenshots
+
+Drop PNG files into `screenshots/` and they will be shown here. Expected names:
+
+![Dashboard](screenshots/dashboard.png)
+![Instances](screenshots/instances.png)
+![Mod browser](screenshots/mod_browser.png)
+![Accounts](screenshots/accounts.png)
+
 ## What works
 
 - **Instances** — create with a name, Minecraft version, loader and category; each instance owns its game folder, saves, mods, options, logs and screenshots. Rename, duplicate, icon, import, open, and confirmed delete. Custom working directories are supported.
