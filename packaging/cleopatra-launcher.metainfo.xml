@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.cleopatra-launcher.CleopatraLauncher</id>
+  <name>Cleopatra Launcher</name>
+  <summary>A lightweight Minecraft Java Edition launcher</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Cleopatra is a lightweight, open-source Minecraft Java Edition launcher.
+      It manages isolated instances, installs official game files, installs Fabric
+      and Quilt loaders, adopts existing Forge/NeoForge installations, browses and
+      installs Modrinth content, signs in with a Microsoft account, and configures
+      memory, Java, resolution and JVM arguments per instance.
+    </p>
+  </description>
+  <launchable type="desktop-id">cleopatra-launcher.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/cleopatra-launcher/cleopatra-launcher/main/screenshots/dashboard.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.1.0" date="2026-12-03"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

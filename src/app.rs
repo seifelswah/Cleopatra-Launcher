@@ -1,24 +1,214 @@
+use crate::accounts::microsoft::DeviceCode;
+use crate::accounts::{Account, AccountKind, AccountStore};
+use crate::instances::{Instance, InstanceSettings, LoaderKind};
+use crate::mods::content::{InstallPlan, InstalledItem, UpdateInfo};
+use crate::mods::modrinth::{
+    Project, SearchHit, SearchIndex, SearchRequest, SearchResults, Version,
+};
+use crate::mods::ContentType;
 use crate::storage::Settings;
-use std::sync::mpsc::Receiver;
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    path::PathBuf,
+    sync::mpsc::Receiver,
+};
 use tokio::sync::mpsc::UnboundedSender;
+
+#[derive(Clone, Debug)]
+pub enum ImageSource {
+    Path(std::path::PathBuf),
+    Url(String),
+}
 
 #[derive(Debug)]
 pub enum Command {
     SaveSettings(Settings),
+    LoadInstances,
+    SaveInstances(Vec<Instance>),
+    CreateInstance {
+        name: String,
+        version: crate::minecraft::VersionEntry,
+        loader: crate::instances::Loader,
+        category: String,
+        settings: InstanceSettings,
+        base_dir: Option<String>,
+    },
+    DuplicateInstance {
+        instance: Instance,
+        name: String,
+        existing_folders: Vec<String>,
+        base_dir: Option<String>,
+    },
+    ImportInstance {
+        name: String,
+        path: std::path::PathBuf,
+        category: String,
+        settings: InstanceSettings,
+        versions: Vec<crate::minecraft::VersionEntry>,
+    },
+    DeleteInstance {
+        instance: Instance,
+        remove_files: bool,
+        base_dir: Option<String>,
+    },
+    OpenInstanceFolder(std::path::PathBuf),
     OpenLogs,
     PickGameDirectory,
+    PickImportFolder,
+    PickInstanceDirectory,
+    PickInstanceIcon,
     LoadVersions,
-    InstallVersion(crate::minecraft::VersionEntry, Option<String>, usize),
-    LaunchGame(crate::minecraft::installer::InstallReport, String),
+    LoadLoaderVersions {
+        kind: LoaderKind,
+        game_version: String,
+    },
+    LoadJavaRuntimes,
+    LoadSystemMemory,
+    InstallInstance {
+        instance: Instance,
+        concurrency: usize,
+    },
+    LaunchGame {
+        report: Box<crate::minecraft::installer::InstallReport>,
+        instance: Instance,
+        account: Account,
+    },
+    LoadAccounts,
+    SaveAccounts(AccountStore),
+    MicrosoftSignIn {
+        client_id: String,
+    },
+    CancelMicrosoftSignIn,
+    RemoveAccount {
+        store: AccountStore,
+        id: String,
+        kind: AccountKind,
+    },
+    ModrinthSearch {
+        request_id: u64,
+        request: SearchRequest,
+    },
+    ModrinthProject {
+        key: String,
+        id: String,
+    },
+    ModrinthVersions {
+        key: String,
+        instance: Instance,
+        kind: ContentType,
+        project_id: String,
+    },
+    PlanContent {
+        request_id: u64,
+        instance: Instance,
+        kind: ContentType,
+        project_id: String,
+        version_id: Option<String>,
+    },
+    InstallContent {
+        instance: Instance,
+        plan: Box<InstallPlan>,
+        concurrency: usize,
+    },
+    LoadInstalled {
+        request_id: u64,
+        instance: Instance,
+        kind: ContentType,
+    },
+    SetContentEnabled {
+        instance: Instance,
+        kind: ContentType,
+        filename: String,
+        enabled: bool,
+    },
+    RemoveContent {
+        instance: Instance,
+        kind: ContentType,
+        filename: String,
+    },
+    CheckUpdates {
+        instance: Instance,
+        kind: ContentType,
+    },
+    LoadImage {
+        key: String,
+        source: ImageSource,
+    },
+    OpenUrl(String),
 }
 #[derive(Debug)]
 pub enum Event {
     SettingsLoaded(Result<Settings, String>),
     SettingsSaved(Result<(), String>),
+    InstancesLoaded(Result<Vec<Instance>, String>),
+    InstancesSaved(Result<(), String>),
+    InstanceCreated(Result<Instance, String>),
+    InstanceAdded(Result<Instance, String>),
+    InstanceRemoved(Result<String, String>),
+    InstanceFolderOpened(Result<(), String>),
     GameDirectoryPicked(Option<String>),
+    ImportFolderPicked(Option<std::path::PathBuf>),
+    InstanceDirectoryPicked(Option<String>),
+    InstanceIconPicked(Option<std::path::PathBuf>),
     VersionsLoaded(Result<Vec<crate::minecraft::VersionEntry>, String>),
+    LoaderVersionsLoaded {
+        kind: LoaderKind,
+        game_version: String,
+        result: Result<Vec<String>, String>,
+    },
+    JavaRuntimesLoaded(Result<Vec<crate::minecraft::java::JavaRuntime>, String>),
+    SystemMemoryLoaded(Option<u64>),
     InstallProgress(usize, usize, String),
-    InstallationFinished(Result<crate::minecraft::installer::InstallReport, String>),
+    InstallationFinished(Result<(String, crate::minecraft::installer::InstallReport), String>),
+    AccountsLoaded(Result<AccountStore, String>),
+    AccountsSaved(Result<(), String>),
+    MicrosoftDeviceCode(DeviceCode),
+    MicrosoftSignedIn(Result<Account, String>),
+    AccountRemoved(Result<String, String>),
+    SearchLoaded {
+        request_id: u64,
+        result: Result<SearchResults, String>,
+    },
+    ProjectLoaded {
+        key: String,
+        result: Result<Project, String>,
+    },
+    ProjectVersionsLoaded {
+        key: String,
+        result: Result<Vec<Version>, String>,
+    },
+    ContentPlanReady {
+        request_id: u64,
+        result: Result<InstallPlan, String>,
+    },
+    ContentProgress {
+        folder: String,
+        done: usize,
+        total: usize,
+        path: String,
+    },
+    ContentInstalled {
+        folder: String,
+        kind: ContentType,
+        result: Result<String, String>,
+    },
+    ContentListLoaded {
+        request_id: u64,
+        folder: String,
+        kind: ContentType,
+        result: Result<Vec<InstalledItem>, String>,
+    },
+    ContentToggled(Result<String, String>),
+    UpdatesLoaded {
+        folder: String,
+        kind: ContentType,
+        result: Result<Vec<UpdateInfo>, String>,
+    },
+    ImageLoaded {
+        key: String,
+        result: Result<(u32, u32, Vec<u8>), String>,
+    },
+    UrlOpened(Result<(), String>),
     GameState(GameState),
     GameLog(String),
 }
@@ -36,7 +226,7 @@ pub enum GameState {
 pub enum Page {
     Home,
     Instances,
-    Mods,
+    Modrinth,
     Accounts,
     Downloads,
     Settings,
@@ -45,64 +235,525 @@ impl Page {
     pub const ALL: [(Self, &'static str, &'static str); 6] = [
         (Self::Home, "Home", "Home"),
         (Self::Instances, "Instances", "Instances"),
-        (Self::Mods, "Mods", "Mods"),
+        (Self::Modrinth, "Modrinth", "Mods"),
         (Self::Accounts, "Accounts", "Accounts"),
         (Self::Downloads, "Downloads", "Downloads"),
         (Self::Settings, "Settings", "Settings"),
     ];
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InstanceTab {
+    Overview,
+    Mods,
+    ResourcePacks,
+    Shaders,
+    Settings,
+    Files,
+}
+
+impl InstanceTab {
+    pub(crate) fn content_kind(self) -> Option<ContentType> {
+        match self {
+            Self::Mods => Some(ContentType::Mod),
+            Self::ResourcePacks => Some(ContentType::ResourcePack),
+            Self::Shaders => Some(ContentType::Shader),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PendingPlan {
+    pub folder: String,
+    pub kind: ContentType,
+    pub plan: InstallPlan,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ProjectView {
+    pub id: String,
+    pub project: Option<Project>,
+    pub versions: Option<Vec<Version>>,
+    pub error: Option<String>,
+    pub versions_error: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum SignInState {
+    Idle,
+    Starting,
+    Waiting(DeviceCode),
+}
+
 pub struct App {
     pub page: Page,
-    pub settings: Settings,
-    accent_edit: String,
-    pub error: Option<String>,
-    commands: UnboundedSender<Command>,
+    pub(crate) settings: Settings,
+    pub(crate) accent_edit: String,
+    pub(crate) client_id_edit: String,
+    pub(crate) error: Option<String>,
+    pub(crate) notice: Option<String>,
+    pub(crate) commands: UnboundedSender<Command>,
     events: Receiver<Event>,
     logo: Option<egui::TextureHandle>,
-    loaded: bool,
-    versions: Vec<crate::minecraft::VersionEntry>,
-    versions_requested: bool,
-    versions_load_failed: bool,
-    selected_version: String,
-    username: String,
-    install_progress: Option<(usize, usize, String)>,
-    installed: Option<crate::minecraft::installer::InstallReport>,
-    game_state: GameState,
-    game_logs: std::collections::VecDeque<String>,
+    pub(crate) loaded: bool,
+    pub(crate) last_translucent: bool,
+    pub(crate) instance_sort: usize,
+    pub(crate) account_sort: usize,
+    pub(crate) content_sort: usize,
+    pub(crate) versions: Vec<crate::minecraft::VersionEntry>,
+    pub(crate) versions_requested: bool,
+    pub(crate) versions_load_failed: bool,
+    pub(crate) java_runtimes: Vec<crate::minecraft::java::JavaRuntime>,
+    pub(crate) java_runtimes_loaded: bool,
+    pub(crate) java_runtimes_error: Option<String>,
+    pub(crate) java_requested: bool,
+    pub(crate) total_memory_mb: Option<u64>,
+    pub(crate) instances: Vec<Instance>,
+    pub(crate) instances_loaded: bool,
+    pub(crate) selected_instance: Option<String>,
+    pub(crate) new_instance_name: String,
+    pub(crate) new_instance_version: String,
+    pub(crate) new_loader_kind: LoaderKind,
+    pub(crate) new_loader_version: String,
+    pub(crate) new_category: String,
+    pub(crate) loader_versions: Vec<String>,
+    pub(crate) loader_versions_key: Option<(LoaderKind, String)>,
+    pub(crate) loader_versions_loading: bool,
+    pub(crate) loader_versions_error: Option<String>,
+    pub(crate) rename_target: Option<String>,
+    pub(crate) rename_name: String,
+    pub(crate) category_edit_for: Option<String>,
+    pub(crate) category_edit: String,
+    pub(crate) duplicate_target: Option<String>,
+    pub(crate) duplicate_name: String,
+    pub(crate) pending_delete: Option<String>,
+    pub(crate) delete_files: bool,
+    pub(crate) import_path: Option<PathBuf>,
+    pub(crate) import_name: String,
+    pub(crate) import_category: String,
+    pub(crate) directory_target: Option<String>,
+    pub(crate) instance_tab: InstanceTab,
+    pub(crate) instance_settings_draft: Option<(String, InstanceSettings)>,
+    pub(crate) install_progress: Option<(usize, usize, String)>,
+    pub(crate) installing: Option<String>,
+    pub(crate) game_state: GameState,
+    pub(crate) game_logs: VecDeque<String>,
+    pub(crate) accounts: AccountStore,
+    pub(crate) accounts_loaded: bool,
+    pub(crate) sign_in_state: SignInState,
+    pub(crate) new_offline_name: String,
+    pub(crate) pending_account_delete: Option<String>,
+    pub(crate) content_tab: ContentType,
+    pub(crate) search_query: String,
+    pub(crate) search_category: String,
+    pub(crate) search_index: SearchIndex,
+    pub(crate) search_offset: usize,
+    pub(crate) search_request_id: u64,
+    pub(crate) search_loading: bool,
+    pub(crate) search_results: Vec<SearchHit>,
+    pub(crate) search_total: u64,
+    pub(crate) search_error: Option<String>,
+    pub(crate) search_ran_for: Option<String>,
+    pub(crate) project_view: Option<ProjectView>,
+    pub(crate) plan_request_id: u64,
+    pub(crate) plan_loading: bool,
+    pub(crate) pending_plan: Option<PendingPlan>,
+    pub(crate) content_progress: Option<(String, usize, usize, String)>,
+    pub(crate) installed: HashMap<(String, ContentType), Vec<InstalledItem>>,
+    pub(crate) installed_loading: HashSet<(String, ContentType)>,
+    pub(crate) installed_requests: HashMap<(String, ContentType), u64>,
+    pub(crate) updates: HashMap<(String, ContentType), Vec<UpdateInfo>>,
+    pub(crate) updates_loading: HashSet<(String, ContentType)>,
+    pub(crate) pending_content_delete: Option<(String, ContentType, String)>,
+    pub(crate) textures: HashMap<String, egui::TextureHandle>,
+    pub(crate) image_requests: HashSet<String>,
+    pub(crate) request_counter: u64,
 }
+
 impl App {
     pub fn new(
         commands: UnboundedSender<Command>,
         events: Receiver<Event>,
         logo: Option<egui::TextureHandle>,
     ) -> Self {
-        Self {
+        let default = Settings::default();
+        let mut app = Self {
             page: Page::Home,
-            settings: Settings::default(),
-            accent_edit: Settings::default().accent_hex,
+            accent_edit: default.accent_hex.clone(),
+            client_id_edit: default.microsoft_client_id.clone(),
+            settings: default,
             error: None,
+            notice: None,
             commands,
             events,
             logo,
             loaded: false,
+            last_translucent: false,
+            instance_sort: 0,
+            account_sort: 0,
+            content_sort: 0,
             versions: Vec::new(),
             versions_requested: false,
             versions_load_failed: false,
-            selected_version: String::new(),
-            username: String::new(),
+            java_runtimes: Vec::new(),
+            java_runtimes_loaded: false,
+            java_runtimes_error: None,
+            java_requested: false,
+            total_memory_mb: None,
+            instances: Vec::new(),
+            instances_loaded: false,
+            selected_instance: None,
+            new_instance_name: String::new(),
+            new_instance_version: String::new(),
+            new_loader_kind: LoaderKind::Vanilla,
+            new_loader_version: String::new(),
+            new_category: String::new(),
+            loader_versions: Vec::new(),
+            loader_versions_key: None,
+            loader_versions_loading: false,
+            loader_versions_error: None,
+            rename_target: None,
+            rename_name: String::new(),
+            category_edit_for: None,
+            category_edit: String::new(),
+            duplicate_target: None,
+            duplicate_name: String::new(),
+            pending_delete: None,
+            delete_files: false,
+            import_path: None,
+            import_name: String::new(),
+            import_category: String::new(),
+            directory_target: None,
+            instance_tab: InstanceTab::Overview,
+            instance_settings_draft: None,
             install_progress: None,
-            installed: None,
+            installing: None,
             game_state: GameState::Idle,
-            game_logs: std::collections::VecDeque::new(),
+            game_logs: VecDeque::new(),
+            accounts: AccountStore::default(),
+            accounts_loaded: false,
+            sign_in_state: SignInState::Idle,
+            new_offline_name: String::new(),
+            pending_account_delete: None,
+            content_tab: ContentType::Mod,
+            search_query: String::new(),
+            search_category: String::new(),
+            search_index: SearchIndex::Relevance,
+            search_offset: 0,
+            search_request_id: 0,
+            search_loading: false,
+            search_results: Vec::new(),
+            search_total: 0,
+            search_error: None,
+            search_ran_for: None,
+            project_view: None,
+            plan_request_id: 0,
+            plan_loading: false,
+            pending_plan: None,
+            content_progress: None,
+            installed: HashMap::new(),
+            installed_loading: HashSet::new(),
+            installed_requests: HashMap::new(),
+            updates: HashMap::new(),
+            updates_loading: HashSet::new(),
+            pending_content_delete: None,
+            textures: HashMap::new(),
+            image_requests: HashSet::new(),
+            request_counter: 0,
+        };
+        for command in [
+            Command::LoadInstances,
+            Command::LoadVersions,
+            Command::LoadAccounts,
+            Command::LoadSystemMemory,
+        ] {
+            if app.commands.send(command).is_err() {
+                app.error = Some("Could not reach the launcher worker.".into());
+                break;
+            }
+        }
+        app.versions_requested = true;
+        app
+    }
+
+    pub(crate) fn selected(&self) -> Option<&Instance> {
+        let folder = self.selected_instance.as_ref()?;
+        self.instances.iter().find(|item| &item.folder == folder)
+    }
+
+    pub(crate) fn selected_account(&self) -> Option<Account> {
+        self.accounts.selected_account().cloned()
+    }
+
+    pub(crate) fn persist(&mut self) {
+        if self
+            .commands
+            .send(Command::SaveSettings(self.settings.clone()))
+            .is_err()
+        {
+            self.error = Some("Settings could not be queued for saving.".into());
         }
     }
+
+    pub(crate) fn persist_instances(&mut self) {
+        if self
+            .commands
+            .send(Command::SaveInstances(self.instances.clone()))
+            .is_err()
+        {
+            self.error = Some("Instances could not be queued for saving.".into());
+        }
+    }
+
+    pub(crate) fn persist_selection(&mut self) {
+        self.settings.selected_instance = self.selected_instance.clone();
+        self.persist();
+    }
+
+    pub(crate) fn save_accounts(&mut self) {
+        if self
+            .commands
+            .send(Command::SaveAccounts(self.accounts.clone()))
+            .is_err()
+        {
+            self.error = Some("Accounts could not be queued for saving.".into());
+        }
+    }
+
+    pub(crate) fn select(&mut self, folder: String) {
+        if self.selected_instance.as_deref() != Some(folder.as_str()) {
+            self.selected_instance = Some(folder);
+            self.pending_delete = None;
+            self.rename_target = None;
+            self.duplicate_target = None;
+            self.instance_settings_draft = None;
+            self.persist_selection();
+        }
+    }
+
+    pub(crate) fn request_image(&mut self, key: String, source: ImageSource) {
+        if self.textures.contains_key(&key) || !self.image_requests.insert(key.clone()) {
+            return;
+        }
+        if self
+            .commands
+            .send(Command::LoadImage { key, source })
+            .is_err()
+        {
+            self.error = Some("Could not queue an image download.".into());
+        }
+    }
+
+    pub(crate) fn request_skin(&mut self, account: &Account) {
+        if let Some(url) = &account.skin_url {
+            self.request_image(
+                format!("skin:{}:{url}", account.id),
+                ImageSource::Url(url.clone()),
+            );
+        }
+    }
+
+    pub(crate) fn request_instance_icon(&mut self, instance: &Instance) {
+        if let Some(icon) = &instance.icon {
+            self.request_image(
+                format!("icon:{}:{}", instance.folder, icon.display()),
+                ImageSource::Path(icon.clone()),
+            );
+        }
+    }
+
+    pub(crate) fn texture_id(&self, key: &str) -> Option<egui::TextureId> {
+        self.textures.get(key).map(egui::TextureHandle::id)
+    }
+
+    pub(crate) fn auto_requests(&mut self) {
+        if self.page == Page::Modrinth && self.project_view.is_none() {
+            let instance_key = self
+                .selected()
+                .map(|instance| {
+                    format!(
+                        "{}|{}|{}",
+                        instance.folder,
+                        instance.version,
+                        instance.loader.kind.label()
+                    )
+                })
+                .unwrap_or_else(|| "none".into());
+            let key = format!("{:?}|{instance_key}", self.content_tab);
+            if self.search_ran_for.as_deref() != Some(&key) && !self.search_loading {
+                self.search_ran_for = Some(key);
+                self.search_offset = 0;
+                self.run_search();
+            }
+        }
+        let kind = match self.page {
+            Page::Modrinth => Some(self.content_tab),
+            Page::Instances => self.instance_tab.content_kind(),
+            _ => None,
+        };
+        if let (Some(kind), Some(instance)) = (kind, self.selected().cloned()) {
+            let key = (instance.folder.clone(), kind);
+            if !self.installed.contains_key(&key) && !self.installed_loading.contains(&key) {
+                self.request_installed(&instance, kind);
+            }
+        }
+    }
+
+    pub(crate) fn run_search(&mut self) {
+        self.request_counter = self.request_counter.wrapping_add(1);
+        self.search_request_id = self.request_counter;
+        self.search_loading = true;
+        self.search_error = None;
+        let instance = self.selected().cloned();
+        let loader = instance
+            .as_ref()
+            .and_then(|instance| match self.content_tab {
+                ContentType::Mod if instance.loader.kind != LoaderKind::Vanilla => {
+                    Some(instance.loader.kind.modrinth_name().to_owned())
+                }
+                ContentType::Shader => Some("iris,optifine,canvas".into()),
+                _ => None,
+            });
+        let request = SearchRequest {
+            query: self.search_query.trim().to_owned(),
+            content_type: self.content_tab,
+            game_version: instance.map(|instance| instance.version),
+            loader,
+            category: Some(self.search_category.trim().to_owned())
+                .filter(|value| !value.is_empty()),
+            index: self.search_index,
+            offset: self.search_offset,
+        };
+        if self
+            .commands
+            .send(Command::ModrinthSearch {
+                request_id: self.search_request_id,
+                request,
+            })
+            .is_err()
+        {
+            self.search_loading = false;
+            self.search_error = Some("Could not queue the Modrinth search.".into());
+        }
+    }
+
+    pub(crate) fn plan_content(
+        &mut self,
+        kind: ContentType,
+        project_id: String,
+        version_id: Option<String>,
+    ) {
+        let Some(instance) = self.selected().cloned() else {
+            self.error = Some("Select an instance before installing content.".into());
+            return;
+        };
+        self.request_counter = self.request_counter.wrapping_add(1);
+        self.plan_request_id = self.request_counter;
+        self.plan_loading = true;
+        self.error = None;
+        if self
+            .commands
+            .send(Command::PlanContent {
+                request_id: self.plan_request_id,
+                instance,
+                kind,
+                project_id,
+                version_id,
+            })
+            .is_err()
+        {
+            self.plan_loading = false;
+            self.error = Some("Could not queue the installation plan.".into());
+        }
+    }
+
+    pub(crate) fn request_installed(&mut self, instance: &Instance, kind: ContentType) {
+        self.request_counter = self.request_counter.wrapping_add(1);
+        let request_id = self.request_counter;
+        let key = (instance.folder.clone(), kind);
+        self.installed_loading.insert(key.clone());
+        self.installed_requests.insert(key, request_id);
+        if self
+            .commands
+            .send(Command::LoadInstalled {
+                request_id,
+                instance: instance.clone(),
+                kind,
+            })
+            .is_err()
+        {
+            self.error = Some("Could not refresh the installed content list.".into());
+        }
+    }
+
+    pub(crate) fn invalidate_content(&mut self, folder: &str) {
+        self.installed.retain(|key, _| key.0 != folder);
+        self.updates.retain(|key, _| key.0 != folder);
+    }
+
+    pub(crate) fn start_install(&mut self, instance: &Instance) {
+        self.error = None;
+        if self
+            .commands
+            .send(Command::InstallInstance {
+                instance: instance.clone(),
+                concurrency: self.settings.download_concurrency as usize,
+            })
+            .is_ok()
+        {
+            self.install_progress = Some((0, 1, "Preparing installation".into()));
+            self.installing = Some(instance.folder.clone());
+        } else {
+            self.error = Some("Could not queue the installation.".into());
+        }
+    }
+
+    pub(crate) fn maybe_load_loader_versions(&mut self) {
+        if self.new_loader_kind == LoaderKind::Vanilla
+            || !matches!(self.new_loader_kind, LoaderKind::Fabric | LoaderKind::Quilt)
+            || self.new_instance_version.is_empty()
+        {
+            return;
+        }
+        let key = (self.new_loader_kind, self.new_instance_version.clone());
+        if self.loader_versions_key.as_ref() == Some(&key) {
+            return;
+        }
+        self.loader_versions_key = Some(key.clone());
+        self.loader_versions_loading = true;
+        self.loader_versions_error = None;
+        self.loader_versions.clear();
+        self.new_loader_version.clear();
+        if self
+            .commands
+            .send(Command::LoadLoaderVersions {
+                kind: key.0,
+                game_version: key.1,
+            })
+            .is_err()
+        {
+            self.loader_versions_loading = false;
+            self.loader_versions_error = Some("Could not queue the loader version request.".into());
+        }
+    }
+}
+
+impl App {
     fn handle_events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.events.try_recv() {
             match event {
                 Event::SettingsLoaded(Ok(settings)) => {
                     self.accent_edit = settings.accent_hex.clone();
+                    self.client_id_edit = settings.microsoft_client_id.clone();
                     self.settings = settings;
+                    crate::ui::theme::set_dark(self.settings.dark_mode);
+                    self.last_translucent = self.settings.translucent;
+                    if let Some(folder) = self.settings.selected_instance.clone() {
+                        if self.instances.iter().any(|item| item.folder == folder) {
+                            self.selected_instance = Some(folder);
+                        }
+                    }
                     self.loaded = true;
                 }
                 Event::SettingsLoaded(Err(error)) | Event::SettingsSaved(Err(error)) => {
@@ -111,33 +762,390 @@ impl App {
                     self.loaded = true;
                 }
                 Event::SettingsSaved(Ok(())) => {}
+                Event::InstancesLoaded(Ok(instances)) => {
+                    self.instances = instances;
+                    self.instances_loaded = true;
+                    let saved = self.settings.selected_instance.clone();
+                    self.selected_instance = saved
+                        .filter(|folder| self.instances.iter().any(|item| &item.folder == folder))
+                        .or_else(|| self.instances.first().map(|item| item.folder.clone()));
+                    let all = self.instances.clone();
+                    for instance in &all {
+                        self.request_instance_icon(instance);
+                    }
+                }
+                Event::InstancesLoaded(Err(error)) => {
+                    self.instances_loaded = true;
+                    self.error = Some(error);
+                }
+                Event::InstancesSaved(Ok(())) => {}
+                Event::InstancesSaved(Err(error)) => self.error = Some(error),
+                Event::InstanceCreated(Ok(instance)) | Event::InstanceAdded(Ok(instance)) => {
+                    self.selected_instance = Some(instance.folder.clone());
+                    self.instances.retain(|item| item.folder != instance.folder);
+                    self.instances.push(instance.clone());
+                    self.new_instance_name.clear();
+                    self.new_category.clear();
+                    self.import_path = None;
+                    self.import_name.clear();
+                    self.import_category.clear();
+                    self.pending_delete = None;
+                    self.instance_settings_draft = None;
+                    self.request_instance_icon(&instance);
+                    self.persist_selection();
+                    self.persist_instances();
+                    self.notice = Some(format!("Added instance {}.", instance.name));
+                }
+                Event::InstanceCreated(Err(error)) | Event::InstanceAdded(Err(error)) => {
+                    self.error = Some(error)
+                }
+                Event::InstanceRemoved(Ok(folder)) => {
+                    self.instances.retain(|instance| instance.folder != folder);
+                    if self.selected_instance.as_deref() == Some(folder.as_str()) {
+                        self.selected_instance =
+                            self.instances.first().map(|item| item.folder.clone());
+                    }
+                    self.pending_delete = None;
+                    self.persist_selection();
+                    self.persist_instances();
+                    self.notice = Some("Instance removed.".into());
+                }
+                Event::InstanceRemoved(Err(error)) => self.error = Some(error),
+                Event::InstanceFolderOpened(Err(error)) => self.error = Some(error),
+                Event::InstanceFolderOpened(Ok(())) => {}
                 Event::GameDirectoryPicked(Some(path)) => {
                     self.settings.game_directory = Some(path);
-                    self.installed = None;
                     self.persist();
                 }
                 Event::GameDirectoryPicked(None) => {}
+                Event::ImportFolderPicked(Some(path)) => {
+                    if self.import_name.trim().is_empty() {
+                        self.import_name = path
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or("Imported instance")
+                            .to_owned();
+                    }
+                    self.import_path = Some(path);
+                }
+                Event::ImportFolderPicked(None) => {}
+                Event::InstanceDirectoryPicked(Some(path)) => {
+                    if let Some(folder) = self.directory_target.take() {
+                        if let Some(instance) =
+                            self.instances.iter_mut().find(|item| item.folder == folder)
+                        {
+                            instance.settings.game_directory = Some(path.clone());
+                        }
+                        if let Some((draft_folder, draft)) = &mut self.instance_settings_draft {
+                            if draft_folder == &folder {
+                                draft.game_directory = Some(path.clone());
+                            }
+                        }
+                        self.persist_instances();
+                        self.notice = Some("Custom game directory updated.".into());
+                    }
+                }
+                Event::InstanceDirectoryPicked(None) => {
+                    self.directory_target = None;
+                }
+                Event::InstanceIconPicked(Some(path)) => {
+                    if let Some(folder) = self.selected_instance.clone() {
+                        if let Some(instance) =
+                            self.instances.iter_mut().find(|item| item.folder == folder)
+                        {
+                            instance.icon = Some(path.clone());
+                            let icon = instance.clone();
+                            self.request_instance_icon(&icon);
+                        }
+                        self.persist_instances();
+                        self.notice = Some("Instance icon updated.".into());
+                    }
+                }
+                Event::InstanceIconPicked(None) => {}
                 Event::VersionsLoaded(Ok(versions)) => {
                     self.versions_load_failed = false;
-                    self.selected_version =
-                        versions.first().map(|v| v.id.clone()).unwrap_or_default();
+                    if self.new_instance_version.is_empty() {
+                        self.new_instance_version = versions
+                            .first()
+                            .map(|version| version.id.clone())
+                            .unwrap_or_default();
+                    }
                     self.versions = versions;
                 }
                 Event::VersionsLoaded(Err(error)) => {
                     self.versions_load_failed = true;
                     self.error = Some(error);
                 }
+                Event::LoaderVersionsLoaded {
+                    kind,
+                    game_version,
+                    result,
+                } => {
+                    if self.loader_versions_key.as_ref() == Some(&(kind, game_version.clone())) {
+                        self.loader_versions_loading = false;
+                        match result {
+                            Ok(versions) => {
+                                self.loader_versions_error = None;
+                                if self.new_loader_version.is_empty() {
+                                    self.new_loader_version =
+                                        versions.first().cloned().unwrap_or_default();
+                                }
+                                self.loader_versions = versions;
+                            }
+                            Err(error) => {
+                                self.loader_versions_error = Some(error);
+                                self.loader_versions.clear();
+                            }
+                        }
+                    }
+                }
+                Event::JavaRuntimesLoaded(result) => {
+                    self.java_runtimes_loaded = true;
+                    match result {
+                        Ok(runtimes) => {
+                            self.java_runtimes = runtimes;
+                            self.java_runtimes_error = None;
+                        }
+                        Err(error) => self.java_runtimes_error = Some(error),
+                    }
+                }
+                Event::SystemMemoryLoaded(memory) => self.total_memory_mb = memory,
                 Event::InstallProgress(done, total, path) => {
                     self.install_progress = Some((done, total, path));
                 }
-                Event::InstallationFinished(Ok(report)) => {
+                Event::InstallationFinished(Ok((folder, report))) => {
+                    if let Some(instance) =
+                        self.instances.iter_mut().find(|item| item.folder == folder)
+                    {
+                        instance.installed = Some(report);
+                    }
                     self.install_progress = None;
-                    self.installed = Some(report);
+                    self.installing = None;
+                    self.persist_instances();
+                    self.notice = Some("Installation finished.".into());
                 }
                 Event::InstallationFinished(Err(error)) => {
                     self.install_progress = None;
+                    self.installing = None;
                     self.error = Some(error);
                 }
+                Event::AccountsLoaded(Ok(mut store)) => {
+                    self.accounts_loaded = true;
+                    if store.accounts.is_empty() {
+                        if let Ok(account) = Account::offline(&self.settings.offline_username) {
+                            store.add(account);
+                            self.accounts = store;
+                            self.save_accounts();
+                            self.sync_offline_setting();
+                            self.request_skin_for_selected();
+                            ctx.request_repaint();
+                            continue;
+                        }
+                    }
+                    if store.selected.is_none() {
+                        store.selected = store.accounts.first().map(|account| account.id.clone());
+                    }
+                    self.accounts = store;
+                    self.sync_offline_setting();
+                    self.request_skin_for_selected();
+                }
+                Event::AccountsLoaded(Err(error)) => {
+                    self.accounts_loaded = true;
+                    self.error = Some(error);
+                }
+                Event::AccountsSaved(Ok(())) => {}
+                Event::AccountsSaved(Err(error)) => self.error = Some(error),
+                Event::MicrosoftDeviceCode(code) => {
+                    self.sign_in_state = SignInState::Waiting(code);
+                    self.notice = None;
+                }
+                Event::MicrosoftSignedIn(Ok(account)) => {
+                    self.sign_in_state = SignInState::Idle;
+                    self.accounts.add(account.clone());
+                    self.save_accounts();
+                    self.request_skin(&account);
+                    self.notice = Some(format!("Signed in as {}.", account.username));
+                }
+                Event::MicrosoftSignedIn(Err(error)) => {
+                    self.sign_in_state = SignInState::Idle;
+                    self.error = Some(error);
+                }
+                Event::AccountRemoved(Ok(id)) => {
+                    self.accounts.remove(&id);
+                    self.pending_account_delete = None;
+                    self.sync_offline_setting();
+                    self.request_skin_for_selected();
+                    self.notice = Some("Account removed.".into());
+                }
+                Event::AccountRemoved(Err(error)) => self.error = Some(error),
+                Event::SearchLoaded { request_id, result } => {
+                    if request_id != self.search_request_id {
+                        continue;
+                    }
+                    self.search_loading = false;
+                    match result {
+                        Ok(results) => {
+                            self.search_total = results.total_hits;
+                            self.search_results = results.hits;
+                            self.search_error = None;
+                            let hits = self.search_results.clone();
+                            for hit in &hits {
+                                if let Some(icon) = &hit.icon_url {
+                                    self.request_image(
+                                        format!("project:{}:icon", hit.project_id),
+                                        ImageSource::Url(icon.clone()),
+                                    );
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            self.search_results.clear();
+                            self.search_total = 0;
+                            self.search_error = Some(error);
+                        }
+                    }
+                }
+                Event::ProjectLoaded { key, result } => {
+                    let mut images = Vec::new();
+                    if let Some(view) = &mut self.project_view {
+                        if view.id == key {
+                            match result {
+                                Ok(project) => {
+                                    if let Some(icon) = &project.icon_url {
+                                        images.push((
+                                            format!("project:{}:icon", project.id),
+                                            icon.clone(),
+                                        ));
+                                    }
+                                    for (index, image) in project.gallery.iter().enumerate() {
+                                        images.push((
+                                            format!("project:{}:gallery:{index}", project.id),
+                                            image.url.clone(),
+                                        ));
+                                    }
+                                    view.project = Some(project);
+                                    view.error = None;
+                                }
+                                Err(error) => view.error = Some(error),
+                            }
+                        }
+                    }
+                    for (image_key, url) in images {
+                        self.request_image(image_key, ImageSource::Url(url));
+                    }
+                }
+                Event::ProjectVersionsLoaded { key, result } => {
+                    if let Some(view) = &mut self.project_view {
+                        if view.id == key {
+                            match result {
+                                Ok(versions) => {
+                                    view.versions = Some(versions);
+                                    view.versions_error = None;
+                                }
+                                Err(error) => view.versions_error = Some(error),
+                            }
+                        }
+                    }
+                }
+                Event::ContentPlanReady { request_id, result } => {
+                    if request_id != self.plan_request_id {
+                        continue;
+                    }
+                    self.plan_loading = false;
+                    match result {
+                        Ok(plan) => {
+                            let folder = self.selected_instance.clone().unwrap_or_default();
+                            let kind = plan
+                                .files
+                                .first()
+                                .map(|file| file.kind)
+                                .unwrap_or(self.content_tab);
+                            self.pending_plan = Some(PendingPlan { folder, kind, plan });
+                        }
+                        Err(error) => self.error = Some(error),
+                    }
+                }
+                Event::ContentProgress {
+                    folder,
+                    done,
+                    total,
+                    path,
+                } => self.content_progress = Some((folder, done, total, path)),
+                Event::ContentInstalled {
+                    folder,
+                    kind,
+                    result,
+                } => {
+                    self.content_progress = None;
+                    self.invalidate_content(&folder);
+                    match result {
+                        Ok(message) => self.notice = Some(message),
+                        Err(error) => self.error = Some(error),
+                    }
+                    if let Some(instance) = self.selected().cloned() {
+                        self.request_installed(&instance, kind);
+                    }
+                }
+                Event::ContentListLoaded {
+                    request_id,
+                    folder,
+                    kind,
+                    result,
+                } => {
+                    let key = (folder, kind);
+                    self.installed_loading.remove(&key);
+                    if self.installed_requests.get(&key) == Some(&request_id) {
+                        match result {
+                            Ok(items) => {
+                                self.installed.insert(key, items);
+                            }
+                            Err(error) => self.error = Some(error),
+                        }
+                    }
+                }
+                Event::ContentToggled(result) => {
+                    self.pending_content_delete = None;
+                    match result {
+                        Ok(message) => self.notice = Some(message),
+                        Err(error) => self.error = Some(error),
+                    }
+                    if let Some(folder) = self.selected_instance.clone() {
+                        self.invalidate_content(&folder);
+                    }
+                }
+                Event::UpdatesLoaded {
+                    folder,
+                    kind,
+                    result,
+                } => {
+                    let key = (folder, kind);
+                    self.updates_loading.remove(&key);
+                    match result {
+                        Ok(updates) => {
+                            self.updates.insert(key, updates);
+                        }
+                        Err(error) => self.error = Some(error),
+                    }
+                }
+                Event::ImageLoaded { key, result } => {
+                    self.image_requests.remove(&key);
+                    match result {
+                        Ok((width, height, pixels)) => {
+                            let image = egui::ColorImage::from_rgba_unmultiplied(
+                                [width as usize, height as usize],
+                                &pixels,
+                            );
+                            let texture =
+                                ctx.load_texture(key.clone(), image, egui::TextureOptions::LINEAR);
+                            self.textures.insert(key, texture);
+                        }
+                        Err(error) => {
+                            tracing::warn!(%error, %key, "Could not load image");
+                        }
+                    }
+                }
+                Event::UrlOpened(Err(error)) => self.error = Some(error),
+                Event::UrlOpened(Ok(())) => {}
                 Event::GameState(state) => self.game_state = state,
                 Event::GameLog(line) => {
                     if self.game_logs.len() == 500 {
@@ -149,31 +1157,86 @@ impl App {
             ctx.request_repaint();
         }
     }
-    fn persist(&mut self) {
-        if self
-            .commands
-            .send(Command::SaveSettings(self.settings.clone()))
-            .is_err()
-        {
-            self.error = Some("Settings could not be queued for saving.".into());
+
+    pub(crate) fn sync_offline_setting(&mut self) {
+        if let Some(account) = self.accounts.selected_account() {
+            if account.kind == AccountKind::Offline
+                && self.settings.offline_username != account.username
+            {
+                self.settings.offline_username = account.username.clone();
+                self.persist();
+            }
+        }
+    }
+
+    pub(crate) fn request_skin_for_selected(&mut self) {
+        if let Some(account) = self.selected_account() {
+            self.request_skin(&account);
         }
     }
 }
 
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        let (r, g, b) = if crate::ui::theme::is_dark() {
+            (16u8, 17u8, 20u8)
+        } else {
+            (240u8, 241u8, 245u8)
+        };
+        if self.settings.translucent {
+            egui::Color32::from_rgba_unmultiplied(r, g, b, 0).to_normalized_gamma_f32()
+        } else {
+            egui::Color32::from_rgba_unmultiplied(r, g, b, 255).to_normalized_gamma_f32()
+        }
+    }
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.handle_events(ctx);
-        crate::ui::theme::apply(ctx, self.settings.accent_color(), self.settings.ui_scale);
-        let compact = ctx.input(|input| input.screen_rect.width()) < 760.0;
+        self.auto_requests();
+        crate::ui::theme::set_dark(self.settings.dark_mode);
+        crate::ui::theme::apply(
+            ctx,
+            self.settings.accent_color(),
+            self.settings.ui_scale,
+            self.settings.translucent,
+        );
+        if self.last_translucent != self.settings.translucent {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Transparent(
+                self.settings.translucent,
+            ));
+            self.last_translucent = self.settings.translucent;
+        }
+        let narrow_window = ctx.input(|input| input.screen_rect.width()) < 760.0;
+        let target_collapsed = self.settings.sidebar_collapsed || narrow_window;
+        let target_width = if target_collapsed { 56.0 } else { 220.0 };
+        let sidebar_width = if self.settings.animations {
+            ctx.animate_value_with_time(egui::Id::new("sidebar-width"), target_width, 0.20)
+        } else {
+            target_width
+        };
+        let compact = sidebar_width < 140.0;
+        let busy = self.install_progress.is_some();
+        let account = self.selected_account();
         egui::SidePanel::left("sidebar")
-            .exact_width(if compact { 56.0 } else { 220.0 })
+            .exact_width(sidebar_width)
             .resizable(false)
+            .frame(
+                egui::Frame::NONE
+                    .fill(crate::ui::theme::sidebar_bg())
+                    .inner_margin(egui::Margin::same(8)),
+            )
             .show(ctx, |ui| {
                 ui.add_space(12.0);
                 if !compact {
                     ui.horizontal_wrapped(|ui| {
                         if let Some(logo) = &self.logo {
-                            ui.image((logo.id(), egui::vec2(26.0, 26.0)));
+                            let tint = if crate::ui::theme::is_dark() {
+                                egui::Color32::WHITE
+                            } else {
+                                egui::Color32::BLACK
+                            };
+                            ui.add(
+                                egui::Image::new((logo.id(), egui::vec2(26.0, 26.0))).tint(tint),
+                            );
                         } else {
                             crate::ui::icons::mark(ui, 26.0);
                         }
@@ -188,7 +1251,14 @@ impl eframe::App for App {
                 } else {
                     ui.vertical_centered(|ui| {
                         if let Some(logo) = &self.logo {
-                            ui.image((logo.id(), egui::vec2(26.0, 26.0)));
+                            let tint = if crate::ui::theme::is_dark() {
+                                egui::Color32::WHITE
+                            } else {
+                                egui::Color32::BLACK
+                            };
+                            ui.add(
+                                egui::Image::new((logo.id(), egui::vec2(26.0, 26.0))).tint(tint),
+                            );
                         } else {
                             crate::ui::icons::mark(ui, 26.0);
                         }
@@ -223,14 +1293,40 @@ impl eframe::App for App {
                             } else {
                                 ui.add_sized(
                                     [ui.available_width(), 36.0],
-                                    egui::SelectableLabel::new(selected, format!("       {label}")),
+                                    egui::SelectableLabel::new(selected, ""),
                                 )
                             }
                             .on_hover_text(label);
-                            let icon_rect = egui::Rect::from_center_size(
-                                response.rect.center(),
-                                egui::vec2(14.0, 14.0),
-                            );
+                            let icon_rect = if compact {
+                                egui::Rect::from_center_size(
+                                    response.rect.center(),
+                                    egui::vec2(14.0, 14.0),
+                                )
+                            } else {
+                                egui::Rect::from_center_size(
+                                    egui::pos2(
+                                        response.rect.left() + 24.0,
+                                        response.rect.center().y,
+                                    ),
+                                    egui::vec2(14.0, 14.0),
+                                )
+                            };
+                            if !compact {
+                                ui.painter().text(
+                                    egui::pos2(
+                                        response.rect.left() + 44.0,
+                                        response.rect.center().y,
+                                    ),
+                                    egui::Align2::LEFT_CENTER,
+                                    label,
+                                    egui::FontId::proportional(14.0),
+                                    if selected {
+                                        crate::ui::theme::text()
+                                    } else {
+                                        crate::ui::theme::text_dim()
+                                    },
+                                );
+                            }
                             marker_left = response.rect.left();
                             crate::ui::icons::draw(
                                 ui,
@@ -239,11 +1335,12 @@ impl eframe::App for App {
                                 if selected {
                                     self.settings.accent_color()
                                 } else {
-                                    crate::ui::theme::TEXT_DIM
+                                    crate::ui::theme::text_dim()
                                 },
                             );
                             if response.clicked() {
                                 self.page = page;
+                                self.project_view = None;
                             }
                         }
                         if !compact {
@@ -261,23 +1358,40 @@ impl eframe::App for App {
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                         ui.separator();
                         ui.label(
-                            egui::RichText::new("0.1.0 · Offline")
+                            egui::RichText::new(env!("CARGO_PKG_VERSION"))
                                 .size(12.0)
-                                .color(crate::ui::theme::WARNING),
+                                .color(crate::ui::theme::text_faint()),
                         );
-                        let profile_label = if self.username.is_empty() {
-                            "No offline profile"
-                        } else {
-                            "Offline profile"
-                        };
-                        ui.label(
-                            egui::RichText::new(profile_label).color(crate::ui::theme::TEXT_FAINT),
-                        );
-                        if !self.username.is_empty() {
+                        if let Some(account) = &account {
                             ui.label(
-                                egui::RichText::new(&self.username).color(crate::ui::theme::TEXT),
+                                egui::RichText::new(&account.username)
+                                    .color(crate::ui::theme::text()),
+                            );
+                            ui.label(egui::RichText::new(account.label()).color(
+                                if account.kind == AccountKind::Offline {
+                                    crate::ui::theme::WARNING
+                                } else {
+                                    crate::ui::theme::SUCCESS
+                                },
+                            ));
+                        } else {
+                            ui.label(
+                                egui::RichText::new("No account")
+                                    .color(crate::ui::theme::text_faint()),
                             );
                         }
+                        ui.label(
+                            egui::RichText::new("Selected instance")
+                                .color(crate::ui::theme::text_faint()),
+                        );
+                        ui.label(
+                            egui::RichText::new(
+                                self.selected()
+                                    .map(|instance| instance.name.as_str())
+                                    .unwrap_or("None"),
+                            )
+                            .color(crate::ui::theme::text()),
+                        );
                         ui.add_space(12.0);
                     });
                 }
@@ -287,13 +1401,17 @@ impl eframe::App for App {
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
                     if !compact {
-                        ui.label("No instance selected");
+                        ui.label(
+                            self.selected()
+                                .map(|instance| instance.name.clone())
+                                .unwrap_or_else(|| "No instance selected".into()),
+                        );
                         ui.separator();
                     }
                     let (dot_rect, _) =
                         ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
                     let state_color = match self.game_state {
-                        GameState::Idle => crate::ui::theme::TEXT_FAINT,
+                        GameState::Idle => crate::ui::theme::text_faint(),
                         GameState::Starting => crate::ui::theme::WARNING,
                         GameState::Running | GameState::Exited => crate::ui::theme::SUCCESS,
                         GameState::Crashed => crate::ui::theme::ERROR,
@@ -309,10 +1427,12 @@ impl eframe::App for App {
                     });
                     if !compact {
                         ui.separator();
-                        ui.label(if self.install_progress.is_some() {
-                            "Installing"
-                        } else {
-                            "0 downloads"
+                        ui.label(match (&self.install_progress, &self.content_progress) {
+                            (Some((done, total, _)), _) => format!("Installing {done}/{total}"),
+                            (_, Some((_, done, total, _))) => {
+                                format!("Content {done}/{total}")
+                            }
+                            _ => "No active downloads".into(),
                         });
                     }
                     if let Some(error) = &self.error {
@@ -330,311 +1450,40 @@ impl eframe::App for App {
                         egui::RichText::new(match self.page {
                             Page::Home => "Home",
                             Page::Instances => "Instances",
-                            Page::Mods => "Mods",
+                            Page::Modrinth => "Modrinth",
                             Page::Accounts => "Accounts",
                             Page::Downloads => "Downloads",
                             Page::Settings => "Settings",
                         })
                         .size(20.0),
                     );
-                    ui.add_space(24.0);
+                    ui.add_space(8.0);
+                    let (rule, _) =
+                        ui.allocate_exact_size(egui::vec2(32.0, 2.0), egui::Sense::hover());
+                    ui.painter().rect_filled(
+                        rule,
+                        egui::CornerRadius::same(1),
+                        self.settings.accent_color(),
+                    );
+                    ui.add_space(22.0);
                     match self.page {
-                        Page::Settings => {
-                            ui.label(egui::RichText::new("Appearance").size(15.0).strong());
-                            ui.add_space(8.0);
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("Theme");
-                                ui.add_space(24.0);
-                                ui.add_enabled(false, egui::Button::new("Dark"));
-                                ui.label("Fixed in this version");
-                            });
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("UI scale");
-                                let old = self.settings.ui_scale;
-                                ui.add(
-                                    egui::Slider::new(&mut self.settings.ui_scale, 0.8..=2.0)
-                                        .step_by(0.1),
-                                );
-                                if old != self.settings.ui_scale {
-                                    self.persist();
-                                }
-                            });
-                            ui.horizontal(|ui| {
-                                ui.label("Accent color");
-                                if ui.text_edit_singleline(&mut self.accent_edit).changed()
-                                    && Settings::parse_color(&self.accent_edit).is_some()
-                                {
-                                    self.settings.accent_hex = self.accent_edit.clone();
-                                    self.persist();
-                                }
-                                if Settings::parse_color(&self.accent_edit).is_none() {
-                                    ui.colored_label(crate::ui::theme::ERROR, "Use #RRGGBB");
-                                } else {
-                                    ui.label("#RRGGBB");
-                                }
-                            });
-                            if ui
-                                .checkbox(&mut self.settings.animations, "Enable animations")
-                                .changed()
-                            {
-                                self.persist();
-                            }
-                            ui.separator();
-                            ui.add_space(8.0);
-                            ui.label(egui::RichText::new("Game").size(15.0).strong());
-                            ui.horizontal_wrapped(|ui| {
-                                ui.add(
-                                    egui::Label::new(
-                                        self.settings
-                                            .game_directory
-                                            .as_deref()
-                                            .unwrap_or("Game directory not selected"),
-                                    )
-                                    .wrap(),
-                                );
-                                if ui.add_enabled(self.install_progress.is_none(), egui::Button::new("Choose folder")).clicked()
-                                    && self.commands.send(Command::PickGameDirectory).is_err()
-                                {
-                                    self.error = Some("Could not queue the folder picker.".into());
-                                }
-                            });
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("Download concurrency");
-                                let old = self.settings.download_concurrency;
-                                ui.add(egui::Slider::new(
-                                    &mut self.settings.download_concurrency,
-                                    1..=16,
-                                ));
-                                if old != self.settings.download_concurrency {
-                                    self.persist();
-                                }
-                            });
-                            ui.separator();
-                            ui.label(egui::RichText::new("Advanced").size(15.0).strong());
-                            if ui.button("Open log folder").clicked()
-                                && self.commands.send(Command::OpenLogs).is_err()
-                            {
-                                self.error = Some("Could not queue opening the log folder.".into());
-                            }
-                            if !self.loaded {
-                                ui.label("Loading settings…");
-                            }
-                        }
-                        Page::Home => {
-                            ui.label("Vanilla versions from Mojang");
-                            ui.add_space(8.0);
-                            if self.versions.is_empty() {
-                                if self.versions_load_failed {
-                                    ui.label("Could not load Mojang's version list.");
-                                    if ui.button("Retry").clicked() {
-                                        self.versions_load_failed = false;
-                                        self.versions_requested = false;
-                                        self.error = None;
-                                    }
-                                } else {
-                                    ui.label("Loading version list…");
-                                }
-                                if !self.versions_requested && !self.versions_load_failed {
-                                    self.versions_requested = true;
-                                    if self.commands.send(Command::LoadVersions).is_err() {
-                                        self.error =
-                                            Some("Could not queue version list request.".into());
-                                    }
-                                }
-                            } else {
-                                let previous = self.selected_version.clone();
-                                ui.add_enabled_ui(
-                                    self.install_progress.is_none()
-                                        && !matches!(self.game_state, GameState::Starting | GameState::Running),
-                                    |ui| {
-                                        egui::ComboBox::from_id_salt("vanilla-version")
-                                            .selected_text(&self.selected_version)
-                                            .show_ui(ui, |ui| {
-                                                for version in &self.versions {
-                                                    ui.selectable_value(
-                                                        &mut self.selected_version,
-                                                        version.id.clone(),
-                                                        &version.id,
-                                                    )
-                                                    .on_hover_text(format!("Official metadata SHA-1: {}", version.sha1));
-                                                }
-                                            });
-                                    },
-                                );
-                                if previous != self.selected_version {
-                                    self.installed = None;
-                                }
-                                if let Some(selected) =
-                                    self.versions.iter().find(|v| v.id == self.selected_version)
-                                {
-                                    ui.label(format!("{} metadata selected", selected.kind))
-                                        .on_hover_text(&selected.url);
-                                    ui.add_space(8.0);
-                                    ui.label("Offline profile");
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.text_edit_singleline(&mut self.username)
-                                            .on_hover_text("3–16 letters, numbers, or underscores");
-                                        ui.label("Offline");
-                                    });
-                                    ui.label("Offline mode may not connect to servers that require a signed-in Minecraft account.");
-                                    let valid_name = (3..=16).contains(&self.username.len())
-                                        && self
-                                            .username
-                                            .bytes()
-                                            .all(|c| c.is_ascii_alphanumeric() || c == b'_');
-                                    if self.installed.is_none() {
-                                        if ui
-                                            .add_enabled(
-                                                valid_name && self.install_progress.is_none(),
-                                                egui::Button::new("Install"),
-                                            )
-                                            .clicked()
-                                        {
-                                            self.error = None;
-                                            if self
-                                                .commands
-                                                .send(Command::InstallVersion(
-                                                    selected.clone(),
-                                                    self.settings.game_directory.clone(),
-                                                    self.settings.download_concurrency as usize,
-                                                ))
-                                                .is_err()
-                                            {
-                                                self.error = Some(
-                                                    "Could not queue the installation.".into(),
-                                                );
-                                            } else {
-                                                self.install_progress =
-                                                    Some((0, 1, "Preparing installation".into()));
-                                            }
-                                        }
-                                        if !valid_name {
-                                            ui.label(
-                                                "Enter an offline username to install and launch.",
-                                            );
-                                        }
-                                    } else if let Some(report) = self.installed.clone() {
-                                        let can_launch = valid_name
-                                            && !matches!(
-                                                self.game_state,
-                                                GameState::Starting | GameState::Running
-                                            );
-                                        if ui
-                                            .add_enabled(can_launch, egui::Button::new("PLAY"))
-                                            .clicked()
-                                        {
-                                            self.game_state = GameState::Starting;
-                                            if self
-                                                .commands
-                                                .send(Command::LaunchGame(
-                                                    report.clone(),
-                                                    self.username.clone(),
-                                                ))
-                                                .is_err()
-                                            {
-                                                self.game_state = GameState::Crashed;
-                                                self.error =
-                                                    Some("Could not queue game launch.".into());
-                                            }
-                                        }
-                                        ui.label(format!("{} · Offline", self.selected_version));
-                                        if ui
-                                            .add_enabled(
-                                                self.game_state != GameState::Starting
-                                                    && self.game_state != GameState::Running,
-                                                egui::Button::new("Verify / repair installation"),
-                                            )
-                                            .clicked()
-                                        {
-                                            if self
-                                                .commands
-                                                .send(Command::InstallVersion(
-                                                    selected.clone(),
-                                                    Some(report.game_dir.display().to_string()),
-                                                    self.settings.download_concurrency as usize,
-                                                ))
-                                                .is_ok()
-                                            {
-                                                self.installed = None;
-                                                self.install_progress = Some((
-                                                    0,
-                                                    1,
-                                                    "Verifying installed files".into(),
-                                                ));
-                                                self.error = None;
-                                            } else {
-                                                self.error = Some(
-                                                    "Could not queue installation verification."
-                                                        .into(),
-                                                );
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if let Some((done, total, path)) = &self.install_progress {
-                                ui.add(
-                                    egui::ProgressBar::new(if *total == 0 {
-                                        0.0
-                                    } else {
-                                        *done as f32 / *total as f32
-                                    })
-                                    .show_percentage(),
-                                );
-                                ui.label(format!("Installing {done}/{total}: {path}"));
-                            }
-                            if !self.game_logs.is_empty() {
-                                ui.add_space(12.0);
-                                ui.label(egui::RichText::new("Game log").strong());
-                                egui::ScrollArea::vertical()
-                                    .max_height(240.0)
-                                    .stick_to_bottom(true)
-                                    .show(ui, |ui| {
-                                        for line in &self.game_logs {
-                                            ui.label(
-                                                egui::RichText::new(line).monospace().size(12.0),
-                                            );
-                                        }
-                                    });
-                            }
-                        }
-                        _ => {
-                            ui.label(match self.page {
-                                Page::Instances => "No instances yet.",
-                                Page::Mods => "Select an instance to manage mods.",
-                                Page::Accounts => "No account selected.",
-                                Page::Downloads => "No active downloads.",
-                                _ => "",
-                            });
-                            match self.page {
-                                Page::Instances => {
-                                    let _ = ui
-                                        .add_enabled(false, egui::Button::new("Create instance"))
-                                        .on_hover_text("Not implemented yet");
-                                }
-                                Page::Mods => {
-                                    let _ = ui
-                                        .add_enabled(false, egui::Button::new("Browse mods"))
-                                        .on_hover_text("Not implemented yet");
-                                }
-                                Page::Accounts => {
-                                    let _ = ui
-                                        .add_enabled(false, egui::Button::new("Add account"))
-                                        .on_hover_text("Not implemented yet");
-                                }
-                                Page::Downloads => {
-                                    let _ = ui
-                                        .add_enabled(false, egui::Button::new("Download manager"))
-                                        .on_hover_text("Not implemented yet");
-                                }
-                                _ => {}
-                            }
-                        }
+                        Page::Home => crate::ui::home::home_page(self, ui, busy),
+                        Page::Instances => crate::ui::instances::instances_page(self, ui, busy),
+                        Page::Modrinth => crate::ui::modrinth::modrinth_page(self, ui, busy),
+                        Page::Accounts => crate::ui::accounts::accounts_page(self, ui),
+                        Page::Downloads => crate::ui::account_views::downloads_page(self, ui),
+                        Page::Settings => crate::ui::account_views::settings_page(self, ui, busy),
+                    }
+                    if let Some(notice) = &self.notice {
+                        ui.add_space(12.0);
+                        ui.colored_label(crate::ui::theme::SUCCESS, notice);
                     }
                     if let Some(error) = &self.error {
+                        ui.add_space(12.0);
                         crate::ui::components::error_banner(ui, error);
                     }
                 });
         });
+        crate::ui::modrinth::plan_dialog(self, ctx);
     }
 }

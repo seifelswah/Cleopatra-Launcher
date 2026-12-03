@@ -53,12 +53,12 @@ src/
 - Never distribute Minecraft game files. Download from Mojang's official metadata only.
 
 ## UI design system
-- Palette in ui/theme.rs only: bg #101114, bg_alt #17191E, surface #1D2027, surface_hover #232730, border #2A2E37, text #F2F2F2, text_dim #9298A3, text_faint #6B7280, accent #C87943 (PLAY, selected nav, focus, progress, links only), success #5E9A6B, error #B5524A, warning #B38A3E.
-- Corner radius 4 px controls, 6 px panels; spacing grid 4, 8, 12, 16, 24, 32. No pills, shadows, gradients, glow, blur, glassmorphism. Lists/tables with dividers preferred.
+- Palette in ui/theme.rs only: bg #F0F1F5, bg_alt #E6E7ED, surface #FFFFFF, surface_hover #F5F6F8, border #D8D9E0, text #111111, text_dim #5A5F6B, text_faint #8A8F9A, accent #7A5AF8 (PLAY, selected nav, focus, progress, links only), success #5E9A6B, error #B5524A, warning #B38A3E.
+- Corner radius 4 px controls, 6 px panels; spacing grid 4, 8, 12, 16, 24, 32. No pills, shadows, gradients, glow, glassmorphism. A translucent window mode is allowed (opt-in setting); blur is compositor-dependent and cannot be forced by the app. Lists/tables with dividers preferred.
 - Body 13 px, secondary 12 px, section title 15 px semibold, page title 20 px semibold; max three sizes per screen.
 - Embed Inter and JetBrains Mono (logs/paths only). Set through egui FontDefinitions.
 - One Lucide-style line icon set with 1.5 px stroke; no emoji.
-- Geometric single-color SVG logo: straight lines and one arc; no pharaohs, pyramids, scarabs, ankhs, hieroglyph borders or gold gradients.
+- SVG app mark: pixel-art black cat silhouette on a white square; no pharaohs, pyramids, scarabs, ankhs, hieroglyph borders or gradients.
 - Hover/focus changes background or border only; focus ring 1 px accent. Animations off except 120 ms hover/progress; honor reduce motion.
 - Empty states: one short sentence and one real action. Copy plain and specific. Errors explain actual failure and available action.
 - 220 px sidebar with wordmark/nav/account block, collapsing to an icon rail in narrow windows. 28 px text-only status bar with selected instance, launch state, active downloads and latest error.

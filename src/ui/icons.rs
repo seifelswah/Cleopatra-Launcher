@@ -61,7 +61,7 @@ pub fn draw(ui: &mut egui::Ui, name: &str, rect: egui::Rect, color: egui::Color3
 pub fn mark(ui: &mut egui::Ui, size: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
     let p = ui.painter();
-    let c = super::theme::TEXT_DIM;
+    let c = super::theme::text_dim();
     let s = egui::Stroke::new(1.5_f32, c);
     let x = rect.center().x;
     let y = rect.center().y;

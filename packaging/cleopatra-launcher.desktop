@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cleopatra Launcher
+Comment=A lightweight Minecraft Java Edition launcher
+Exec=cleopatra-launcher
+Icon=cleopatra-launcher
+Categories=Game;
+Terminal=false
+StartupNotify=true

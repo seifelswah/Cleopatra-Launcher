@@ -21,5 +21,8 @@ Versions are pinned by `Cargo.lock`; license identifiers below come from the dow
 | `md-5` | 0.10.6 | Offline profile UUID generation. | MIT OR Apache-2.0 |
 | `uuid` | 1.x | Format the offline profile UUID. | MIT OR Apache-2.0 |
 | `zip` | 2.6.1 | Read and safely extract native library archives. | MIT |
+| `keyring` | 3.6.3 | Store Microsoft refresh/access tokens in the OS credential store. Linux uses Secret Service/keyutils, macOS the Keychain, Windows Credential Manager. | MIT OR Apache-2.0 |
+| `image` | 0.25.10 | Decode Modrinth icons/gallery images, Minecraft skins and local instance icons. Built with only PNG, JPEG and WebP support. | MIT OR Apache-2.0 |
+| `sha2` | 0.10.9 | Verify Modrinth's published SHA-512 content hashes. | MIT OR Apache-2.0 |
 
-Database, account, and notification crates are deferred until phases that use those features.
+Database and notification crates remain deferred. `keyring` is configured with `linux-native`, `sync-secret-service`, `apple-native` and `windows-native` so the same account code compiles per platform; on Linux the Secret Service backend requires an unlocked session keyring, and a failure is reported instead of falling back to plaintext storage.

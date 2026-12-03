@@ -1,0 +1,25 @@
+# Maintainer: Cleopatra Launcher contributors
+pkgname=cleopatra-launcher
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A lightweight Minecraft Java Edition launcher"
+arch=('x86_64' 'aarch64')
+url="https://github.com/cleopatra-launcher/cleopatra-launcher"
+license=('MIT')
+depends=('gcc-libs' 'glibc' 'libx11' 'libxcursor' 'libxrandr' 'libxi' 'mesa' 'wayland' 'libxkbcommon')
+makedepends=('rust' 'cargo' 'clang')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/cleopatra-launcher/cleopatra-launcher/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  cargo build --release --locked
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 "target/release/cleopatra-launcher" "$pkgdir/usr/bin/cleopatra-launcher"
+  install -Dm644 "assets/icon-256.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/cleopatra-launcher.png"
+  install -Dm644 "packaging/cleopatra-launcher.desktop" "$pkgdir/usr/share/applications/cleopatra-launcher.desktop"
+  install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

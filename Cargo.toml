@@ -13,7 +13,7 @@ egui_extras = { version = "0.31", features = ["svg"] }
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "fs", "io-util", "process"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "fs", "io-util", "process", "time"] }
 toml = "0.8"
 tracing = "0.1"
 tracing-appender = "0.2"
@@ -22,8 +22,32 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 md-5 = "0.10"
 uuid = "1"
 sha1 = "0.10"
+sha2 = "0.10"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
+keyring = { version = "3", default-features = false, features = ["linux-native", "sync-secret-service"] }
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+[package.metadata.deb]
+maintainer = "Cleopatra Launcher contributors"
+copyright = "2026, Cleopatra Launcher contributors"
+license-file = ["LICENSE", "0"]
+extended-description = "A lightweight Minecraft Java Edition launcher."
+section = "games"
+priority = "optional"
+depends = "$auto"
+assets = [
+  ["target/release/cleopatra-launcher", "usr/bin/cleopatra-launcher", "755"],
+  ["assets/icon-256.png", "usr/share/icons/hicolor/256x256/apps/cleopatra-launcher.png", "644"],
+  ["packaging/cleopatra-launcher.desktop", "usr/share/applications/cleopatra-launcher.desktop", "644"],
+]
+
+[package.metadata.generate-rpm]
+assets = [
+  { source = "target/release/cleopatra-launcher", dest = "/usr/bin/cleopatra-launcher", mode = "755" },
+  { source = "assets/icon-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/cleopatra-launcher.png", mode = "644" },
+  { source = "packaging/cleopatra-launcher.desktop", dest = "/usr/share/applications/cleopatra-launcher.desktop", mode = "644" },
+]
