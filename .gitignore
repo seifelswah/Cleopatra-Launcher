@@ -1,3 +1,6 @@
 /target/
 *.log
 # Keep the screenshots directory; track project screenshots committed for the README.
+
+# Promo videos (large binary assets)
+*.mp4
