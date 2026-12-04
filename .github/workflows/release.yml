@@ -99,11 +99,23 @@ jobs:
         shell: bash
         run: |
           SETUP="Cleopatra-Launcher-${GITHUB_REF_NAME#v}-windows-x86_64-setup.exe"
-          "/c/Program Files (x86)/NSIS/makensis.exe" \
+          MAKENSIS="$(command -v makensis || true)"
+          if [ -z "$MAKENSIS" ]; then
+            MAKENSIS="/c/Program Files (x86)/NSIS/makensis.exe"
+          fi
+          echo "Using $MAKENSIS"
+          "$MAKENSIS" /VERSION || true
+          # -NOCD keeps the working directory at the repository root so the
+          # icon, binary and LICENSE paths in the script resolve.
+          if ! "$MAKENSIS" -NOCD -V3 \
             -DAPP_VERSION="${GITHUB_REF_NAME#v}" \
             -DBINARY="target\\release\\cleopatra-launcher.exe" \
             -DOUT_FILE="$SETUP" \
-            packaging/windows/installer.nsi
+            packaging/windows/installer.nsi 2>&1 | tee makensis.log; then
+            MESSAGE="$(tail -n 20 makensis.log | tr '\r\n' '  ' | sed 's/%/%25/g')"
+            echo "::error title=NSIS installer failed::${MESSAGE}"
+            exit 1
+          fi
           sha256sum "$SETUP" > "$SETUP.sha256"
 
       - name: Upload Windows artifacts
@@ -118,7 +130,7 @@ jobs:
 
   macos:
     name: macOS (universal)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
