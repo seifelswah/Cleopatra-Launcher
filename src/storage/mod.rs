@@ -2,10 +2,11 @@ use egui::Color32;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf};
 
-/// Accent shipped with the first release; replaced on load so existing
-/// installations pick up the darker palette instead of keeping the orange.
-pub const DEFAULT_ACCENT_HEX: &str = "#7A5AF8";
-const LEGACY_ACCENT_HEX: &str = "#C87943";
+/// Neutral grey accent shipped with the launcher. Colours are user-selectable,
+/// but the default stays neutral so it never tints the interface.
+pub const DEFAULT_ACCENT_HEX: &str = "#6B7280";
+/// Older defaults, replaced on load so existing installations pick up the grey.
+const LEGACY_ACCENT_HEXES: &[&str] = &["#7A5AF8", "#C87943"];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -95,7 +96,10 @@ pub fn load_settings(dirs: Option<&directories::ProjectDirs>) -> Result<Settings
                     "Settings contain an invalid scale, concurrency, accent color, memory default, client ID, or offline profile name",
                 ));
             }
-            if settings.accent_hex.eq_ignore_ascii_case(LEGACY_ACCENT_HEX) {
+            if LEGACY_ACCENT_HEXES
+                .iter()
+                .any(|legacy| settings.accent_hex.eq_ignore_ascii_case(legacy))
+            {
                 settings.accent_hex = DEFAULT_ACCENT_HEX.to_owned();
                 if let Err(error) = save_settings(dirs, &settings) {
                     tracing::warn!(%error, "Could not save migrated accent color");
@@ -213,8 +217,8 @@ mod tests {
     #[test]
     fn parses_only_six_digit_hex_colors() {
         assert_eq!(
-            Settings::parse_color("#7A5AF8"),
-            Some(egui::Color32::from_rgb(122, 90, 248))
+            Settings::parse_color("#6B7280"),
+            Some(egui::Color32::from_rgb(107, 114, 128))
         );
         assert!(Settings::parse_color("#fff").is_none());
         assert!(Settings::parse_color("C87943").is_none());

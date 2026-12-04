@@ -98,10 +98,10 @@ pub fn text_faint() -> Color32 {
     }
 }
 
-pub const ACCENT: Color32 = Color32::from_rgb(122, 90, 248);
+pub const ACCENT: Color32 = Color32::from_rgb(107, 114, 128);
 /// Deep tones offered as one-click replacements for the default accent.
 pub const ACCENT_PRESETS: &[(&str, Color32)] = &[
-    ("Violet", ACCENT),
+    ("Grey", ACCENT),
     ("Indigo", Color32::from_rgb(78, 104, 208)),
     ("Teal", Color32::from_rgb(48, 138, 128)),
     ("Emerald", Color32::from_rgb(58, 140, 90)),

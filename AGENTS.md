@@ -53,7 +53,7 @@ src/
 - Never distribute Minecraft game files. Download from Mojang's official metadata only.
 
 ## UI design system
-- Palette in ui/theme.rs only: bg #F0F1F5, bg_alt #E6E7ED, surface #FFFFFF, surface_hover #F5F6F8, border #D8D9E0, text #111111, text_dim #5A5F6B, text_faint #8A8F9A, accent #7A5AF8 (PLAY, selected nav, focus, progress, links only), success #5E9A6B, error #B5524A, warning #B38A3E.
+- Palette in ui/theme.rs only: bg #F0F1F5, bg_alt #E6E7ED, surface #FFFFFF, surface_hover #F5F6F8, border #D8D9E0, text #111111, text_dim #5A5F6B, text_faint #8A8F9A, accent #6B7280 neutral grey by default (PLAY, selected nav, focus, progress, links only; users may switch to a colour preset), success #5E9A6B, error #B5524A, warning #B38A3E.
 - Corner radius 4 px controls, 6 px panels; spacing grid 4, 8, 12, 16, 24, 32. No pills, shadows, gradients, glow, glassmorphism. A translucent window mode is allowed (opt-in setting); blur is compositor-dependent and cannot be forced by the app. Lists/tables with dividers preferred.
 - Body 13 px, secondary 12 px, section title 15 px semibold, page title 20 px semibold; max three sizes per screen.
 - Embed Inter and JetBrains Mono (logs/paths only). Set through egui FontDefinitions.

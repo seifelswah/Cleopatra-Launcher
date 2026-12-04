@@ -7,8 +7,9 @@ The release binary was run on the available Wayland session using a 1920×1080 h
 What was checked on screen:
 
 - Light palette: `#F0F1F5` background, white surfaces, 4 px controls, 6 px panels.
-- Dark palette: neutral near-black background, raised surfaces, the same control and panel geometry. The 2 px rule under each page title is a neutral grey (`text_faint`), reserved in the design system so it never competes with the accent.
-- Sidebar stays 220 px with the wordmark and account block; the selected item uses the violet accent.
+- Dark palette: neutral near-black background, raised surfaces, the same control and panel geometry.
+- The accent is the default neutral grey `#6B7280`: Play, selected navigation, progress bars and links are grey, and the 2 px rule under each page title is the faint text grey so it never competes with controls.
+- Sidebar stays 220 px with the wordmark and account block; the selected item uses the neutral grey accent.
 - Home: offline profile labelled **Offline**, Play / Verify / Instance settings actions, memory summary and the status bar.
 - Instances: create form, import form, instance row, install state and the Overview/Mods/Resource Packs/Shaders/Settings/Game Files tabs.
 - Modrinth: tabs, search/filter row, real project icons and download counts, installed-content list with real filenames.
@@ -16,7 +17,7 @@ What was checked on screen:
 - Accounts: Microsoft sign-in section with its real "client ID required" message, offline profile creation, saved accounts.
 - No emoji, placeholder text or fabricated statistics are visible.
 
-Palette, spacing and clipping were inspected at 1920×1080 at 100% UI scale in both palettes. Not verified: 150% and 200% scale, the 480×320 minimum window, the compact icon rail at a narrow width, reverse-tab focus order and reduced-motion behavior. A previous run confirmed the compact icon rail on a 1024×768 display.
+Palette, spacing and clipping were inspected at 1920×1080 at a 120% UI scale in both palettes. Not verified: the 480×320 minimum window, the compact icon rail at a narrow width, reverse-tab focus order and reduced-motion behavior. A previous run confirmed the compact icon rail on a 1024×768 display.
 
 ## Capture method and limitations
 
