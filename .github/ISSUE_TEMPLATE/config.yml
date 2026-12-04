@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/seifelswah/Cleopatra-Launcher/tree/main/docs
+    about: Architecture, network hosts, packaging and requirements.
+  - name: Security report
+    url: https://github.com/seifelswah/Cleopatra-Launcher/security/advisories/new
+    about: Report a vulnerability privately. Do not open a public issue.

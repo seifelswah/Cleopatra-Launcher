@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest a capability or improvement.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cleopatra stays small and has no telemetry, ads or mandatory account. Features that depend on an external API key or that redistribute game files are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the user situation, not only the proposed UI.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Which platforms does this affect?
+      multiple: true
+      options:
+        - Linux
+        - Windows
+        - macOS
+        - All platforms
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This does not require telemetry, ads or a mandatory account.
+          required: true
+        - label: This does not require redistributing Minecraft game files.
+          required: true

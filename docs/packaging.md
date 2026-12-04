@@ -1,71 +1,77 @@
 # Packaging and distribution
 
-Cleopatra is a Rust/egui desktop application. It ships a single binary plus a
-`.desktop` entry and a 256x256 icon. Packaging metadata lives under `packaging/`.
+Cleopatra is a single Rust/egui binary with per-platform packaging metadata. All builds come from the same code base.
 
-## What this repository provides
+## Artifacts
 
-- `.github/workflows/ci.yml` — format, clippy, tests and release build on every push/PR.
-- `.github/workflows/release.yml` — on a `v*` tag, builds `x86_64` and `aarch64`
-  tarballs, a `.deb`, and publishes a GitHub Release with checksums.
-- `packaging/cleopatra-launcher.desktop` — freedesktop entry.
-- `packaging/cleopatra-launcher.metainfo.xml` — AppStream metadata.
-- `packaging/aur/PKGBUILD` — Arch/AUR source build.
-- `packaging/flatpak/...yml` — Flatpak manifest (Flathub submission).
-- `packaging/build-appimage.sh` — local AppImage build via linuxdeploy.
-- Cargo metadata for `cargo-deb` and `cargo-generate-rpm`.
+| Platform | Artifact | Produced by |
+|---|---|---|
+| Linux x86_64 | `.tar.gz` + SHA-256, `.deb`, AppImage | `release.yml` |
+| Windows x86_64 | portable `.zip` + SHA-256, NSIS `-setup.exe` | `release.yml` |
+| macOS universal | `.app`, `.dmg` + SHA-256, `.app.zip` | `release.yml` |
+
+Every release attaches the artifacts and SHA-256 checksums to a GitHub Release created from a `v*` tag.
+
+## Icons and branding
+
+- `assets/icon-1024.png` — master mark (pixel-art black cat on a white square).
+- `assets/icon-256.png` — window icon embedded in the binary at build time.
+- `assets/platform/linux/cleopatra-{16..512}.png` — hicolor icon sizes for Linux packages.
+- `assets/platform/windows/cleopatra.ico` — multi-size Windows icon, embedded by `build.rs` and used by the installer.
+- `assets/platform/macos/AppIcon.icns` — macOS bundle icon.
+- `docs/assets/hero.png`, `docs/promotional/social-preview.png` — repository artwork.
+
+The ICNS file is an `icns` container of PNG payloads (`icp4`, `icp5`, `icp6`, `ic07`–`ic10`). Regenerating it needs the PNG sizes listed in the container; `iconutil` on macOS is the usual tool, but the committed file was produced from the same master PNGs and is valid on macOS.
+
+## Linux
+
+- `.github/workflows/release.yml` builds the tarball, `.deb` (cargo-deb) and AppImage (linuxdeploy).
+- `packaging/cleopatra-launcher.desktop` and `.metainfo.xml` are installed by the packages.
+- `packaging/aur/PKGBUILD` builds the AUR package.
+- `packaging/flatpak/io.github.cleopatra-launcher.CleopatraLauncher.yml` is the Flatpak manifest.
+- `packaging/build-appimage.sh` builds locally with linuxdeploy.
+
+Runtime requirements: an OpenGL-capable graphics stack, a Java runtime for Minecraft (detected, not bundled), and an unlocked Secret Service provider for Microsoft tokens.
+
+## Windows
+
+- Portable package: `cleopatra-launcher.exe`, `LICENSE`, `README.md` in a ZIP.
+- Installer: `packaging/windows/installer.nsi`, per-user install under
+  `%LOCALAPPDATA%\Programs\Cleopatra Launcher`, Start Menu and desktop shortcuts,
+  a standard uninstaller and uninstall registry entries. No administrator prompt.
+- The executable embeds the `.ico` and version metadata through `build.rs` and
+  `winresource`; if the resource compiler is unavailable the build continues with
+  a warning and the executable keeps the window icon set at runtime.
+- Tokens use Windows Credential Manager.
+- Binaries are unsigned; SmartScreen may warn.
+
+## macOS
+
+- `packaging/macos/Info.plist` defines the bundle (`org.cleopatra.cleopatra-launcher`,
+  executable name, icon, minimum system 10.15, high resolution, games category).
+- `packaging/macos/build-app.sh` builds the `.app` from a binary and ad-hoc signs it locally.
+- `packaging/macos/build-dmg.sh` creates the compressed DMG with `hdiutil`.
+- CI builds `aarch64-apple-darwin` and `x86_64-apple-darwin` separately and combines them with `lipo` into a universal binary.
+- Tokens use the Keychain.
+- Distribution builds are unsigned and not notarized; users must approve the app on first launch.
+
+## CI
+
+- `ci.yml`: `cargo fmt --check` once on Linux, then clippy with `-D warnings`, tests and a release build on Ubuntu, Windows and macOS. Linux installs the X11/Wayland/GL and D-Bus development packages.
+- `release.yml`: triggered by `v*` tags or manually; builds all three platforms and publishes the release.
+
+## Verification status
+
+- Linux artifacts were built from this checkout: `cargo build --release` and the local release binary were run and captured for screenshots. The `.deb`, AppImage, Flatpak and AUR recipes were not rebuilt in this environment.
+- Windows and macOS jobs are defined but could not be executed on the Linux development machine. Their success depends on the GitHub runners; treat the first tagged run as the verification point.
+- Code signing requires maintainer credentials that this repository does not hold.
 
 ## Uploading to GitHub
 
-No GitHub remote is configured in this checkout and no credentials are available
-here, so pushing must be done by the maintainer:
-
 ```sh
-git remote add origin git@github.com:<owner>/cleopatra-launcher.git
+git remote add origin git@github.com:seifelswah/Cleopatra-Launcher.git
 git push -u origin main
-git push origin --tags
+git tag v0.1.0 && git push origin v0.1.0
 ```
 
-Create the repository on GitHub first (empty, no README/license, to avoid conflicts),
-then push. Tag a release with `git tag v0.1.0 && git push origin v0.1.0` to trigger
-the release workflow.
-
-## Per-distribution status
-
-Getting into an official distribution repository requires a maintainer in that
-distribution to review and accept the package; this repository cannot submit on
-its own. The steps below are what a maintainer (or the project owner) follows.
-
-- **Arch Linux (AUR)**: submit `packaging/aur/PKGBUILD` to the AUR. Binary
-  package (`cleopatra-launcher-bin`) can reuse the GitHub Release tarball.
-  Official `[community]`/`[extra]` inclusion requires a Trusted User sponsor.
-- **Debian/Ubuntu**: the `.deb` produced by `cargo deb` is suitable for a PPA
-  or for submission to Debian (needs a Debian Developer sponsor and ITP bug).
-- **Fedora**: build an RPM via `cargo generate-rpm` or a spec file and submit
-  to Fedora's package review process (needs a Fedora packager sponsor).
-- **openSUSE**: submit to OBS (Open Build Service) using the spec/RPM.
-- **Flathub**: submit the manifest under `packaging/flatpak/` as a new Flathub
-  app; Flathub reviewers handle the build. Network access is required at runtime
-  (Minecraft downloads), which is declared in `finish-args`.
-- **AppImage**: publish the AppImage produced by `packaging/build-appimage.sh`
-  on GitHub Releases; no central store, but AppImageHub listing is optional.
-- **Snap**: not provided. Snap packaging would need a `snapcraft.yaml` and
-  confinement review; deferred because the launcher needs broad filesystem
-  access for instance directories. TODO(verify): snap confinement feasibility.
-- **Nix**: not provided. A `default.nix`/flake could be added; deferred.
-  TODO(verify): nix packaging.
-
-## Runtime dependencies
-
-The binary needs a working OpenGL/Vulkan-capable graphics stack and, at runtime,
-a Java runtime for Minecraft (detected/managed by the launcher). Secret Service
-(GNOME Keyring/KDE Wallet) is required for Microsoft token storage.
-
-## Limitations
-
-- No live verification of packaging in this environment; CI is the verification
-  path. AppImage/Flatpak/Snap submissions are manual and depend on external
-  review.
-- aarch64 builds are cross-compiled in CI and are not tested on hardware here.
-- The release workflow's `.cargo/config.toml` is generated at build time for
-  cross-compilation and is not committed.
+The tag starts the release workflow. Do not publish artifacts from an untested local build as a release.
