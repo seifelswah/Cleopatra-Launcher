@@ -7,7 +7,10 @@ Cleopatra is a lightweight, open-source launcher for **Minecraft: Java Edition**
 It is not a wrapper around another launcher and it does not ship, mirror or patch Minecraft. Game files come from Mojang's official metadata, and every download is hash-verified.
 
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="Cleopatra Launcher home screen with a selected instance, Play button and launch settings" width="900">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png">
+    <img src="docs/screenshots/home.png" alt="Cleopatra Launcher home screen with a selected instance, Play button and launch settings" width="900">
+  </picture>
 </p>
 
 ## Features
@@ -24,8 +27,18 @@ It is not a wrapper around another launcher and it does not ship, mirror or patc
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/instances.png" alt="Instance creation, import and instance details"></td>
-    <td width="50%"><img src="docs/screenshots/modrinth.png" alt="Modrinth mod browser and installed content manager"></td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/instances-dark.png">
+        <img src="docs/screenshots/instances.png" alt="Instance creation, import and instance details">
+      </picture>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/modrinth-dark.png">
+        <img src="docs/screenshots/modrinth.png" alt="Modrinth mod browser and installed content manager">
+      </picture>
+    </td>
   </tr>
   <tr>
     <td align="center"><sub>Instances, import and per-instance settings</sub></td>
@@ -34,10 +47,13 @@ It is not a wrapper around another launcher and it does not ship, mirror or patc
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/settings.png" alt="Appearance, memory, Microsoft sign-in, Java runtime and download settings" width="900">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
+    <img src="docs/screenshots/settings.png" alt="Appearance, memory, Microsoft sign-in, Java runtime and download settings" width="900">
+  </picture>
 </p>
 
-More captures, including the Accounts page, are in [`docs/screenshots`](docs/screenshots).
+The captures follow your GitHub theme and switch between the launcher's light and dark palettes. Both variants of every page, including Accounts, are in [`docs/screenshots`](docs/screenshots).
 
 ## Supported platforms
 

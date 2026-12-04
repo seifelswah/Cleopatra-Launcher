@@ -1463,7 +1463,7 @@ impl eframe::App for App {
                     ui.painter().rect_filled(
                         rule,
                         egui::CornerRadius::same(1),
-                        self.settings.accent_color(),
+                        crate::ui::theme::text_faint(),
                     );
                     ui.add_space(22.0);
                     match self.page {
