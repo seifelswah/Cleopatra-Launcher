@@ -1,6 +1,12 @@
 /target/
+/dist/
+/AppDir/
+*.AppImage
 *.log
-# Keep the screenshots directory; track project screenshots committed for the README.
+
+# Screenshots and branding assets under docs/ and assets/ are tracked on purpose.
+.DS_Store
+Thumbs.db
 
 # Promo videos (large binary assets)
 *.mp4
