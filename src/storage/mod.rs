@@ -114,7 +114,7 @@ pub fn save_settings(
     let Some(path) = settings_path(dirs) else {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            "XDG config directory is unavailable",
+            "launcher config directory is unavailable",
         ));
     };
     let parent = path.parent().ok_or_else(|| {
@@ -145,7 +145,7 @@ pub fn load_instances(
     dirs: Option<&directories::ProjectDirs>,
 ) -> Result<Vec<crate::instances::Instance>, String> {
     let Some(path) = instances_path(dirs) else {
-        return Err("The XDG config directory is unavailable".into());
+        return Err("The launcher config directory is unavailable".into());
     };
     let content = match fs::read_to_string(&path) {
         Ok(content) => content,
@@ -191,7 +191,7 @@ pub fn save_instances(
     instances: &[crate::instances::Instance],
 ) -> Result<(), String> {
     let Some(path) = instances_path(dirs) else {
-        return Err("The XDG config directory is unavailable".into());
+        return Err("The launcher config directory is unavailable".into());
     };
     let parent = path
         .parent()

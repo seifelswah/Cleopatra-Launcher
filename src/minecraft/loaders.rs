@@ -459,7 +459,7 @@ async fn install_forge_like(
     let java = crate::minecraft::java::detect(17)
         .or_else(|_| crate::minecraft::java::detect(8))
         .map_err(|e| format!("No Java runtime for the Forge installer: {e}"))?;
-    let status = std::process::Command::new(&java)
+    let status = crate::system::command(&java)
         .arg("-jar")
         .arg(&installer_path)
         .arg("--installClient")

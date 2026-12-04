@@ -221,7 +221,7 @@ pub fn build_command(
     metadata: &serde_json::Value,
     client: &Path,
 ) -> Result<Command, String> {
-    let mut command = Command::new(&spec.java);
+    let mut command = crate::system::command(&spec.java);
     let main = metadata["mainClass"]
         .as_str()
         .ok_or("Version metadata has no mainClass")?;

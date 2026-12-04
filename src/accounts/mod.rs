@@ -101,7 +101,7 @@ pub fn accounts_path(dirs: Option<&directories::ProjectDirs>) -> Option<PathBuf>
 
 pub fn load_store(dirs: Option<&directories::ProjectDirs>) -> Result<AccountStore, String> {
     let Some(path) = accounts_path(dirs) else {
-        return Err("The XDG config directory is unavailable".into());
+        return Err("The launcher config directory is unavailable".into());
     };
     let content = match fs::read_to_string(&path) {
         Ok(content) => content,
@@ -138,7 +138,7 @@ pub fn save_store(
     store: &AccountStore,
 ) -> Result<(), String> {
     let Some(path) = accounts_path(dirs) else {
-        return Err("The XDG config directory is unavailable".into());
+        return Err("The launcher config directory is unavailable".into());
     };
     let parent = path
         .parent()

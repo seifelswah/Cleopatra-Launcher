@@ -1,4 +1,4 @@
-use std::{path::PathBuf, process::Command};
+use std::path::PathBuf;
 
 pub fn detect(required_major: u32) -> Result<PathBuf, String> {
     let mut compatible = None;
@@ -6,7 +6,7 @@ pub fn detect(required_major: u32) -> Result<PathBuf, String> {
         if !candidate.is_file() {
             continue;
         }
-        let Ok(output) = Command::new(&candidate).arg("-version").output() else {
+        let Ok(output) = crate::system::command(&candidate).arg("-version").output() else {
             continue;
         };
         let text = format!(
@@ -26,7 +26,9 @@ pub fn detect(required_major: u32) -> Result<PathBuf, String> {
     if let Some(candidate) = compatible {
         return Ok(candidate);
     }
-    Err(format!("No Java {required_major} or newer runtime was found in JAVA_HOME, PATH, SDKMAN, ~/.jdks, /usr/lib/jvm, or Steam Flatpak."))
+    Err(format!(
+        "No Java {required_major} or newer runtime was found. Install a JDK or pick a Java executable in the instance settings (searched JAVA_HOME, PATH, ~/.jdks, the official launcher's runtimes and the system JDK folders)."
+    ))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,7 +46,7 @@ pub fn installed() -> Vec<JavaRuntime> {
         if !candidate.is_file() {
             continue;
         }
-        let Ok(output) = Command::new(&candidate).arg("-version").output() else {
+        let Ok(output) = crate::system::command(&candidate).arg("-version").output() else {
             continue;
         };
         let text = format!(
@@ -71,7 +73,7 @@ pub fn installed() -> Vec<JavaRuntime> {
 
 /// Major version of a specific executable, or `None` when it cannot be run.
 pub fn version_of(path: &PathBuf) -> Option<u32> {
-    let output = Command::new(path).arg("-version").output().ok()?;
+    let output = crate::system::command(path).arg("-version").output().ok()?;
     let text = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),

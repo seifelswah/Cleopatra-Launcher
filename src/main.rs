@@ -1,3 +1,8 @@
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
+
 mod accounts;
 mod app;
 mod instances;
@@ -133,7 +138,7 @@ fn main() -> eframe::Result {
                         });
                     } else {
                         let _ = event_tx.send(Event::VersionsLoaded(Err(
-                            "XDG cache directory is unavailable".into(),
+                            "The launcher cache directory is unavailable".into(),
                         )));
                     }
                 }
@@ -649,7 +654,7 @@ fn instance_base(
         }
     }
     dirs.map(|d| d.data_dir().join("instances"))
-        .ok_or_else(|| "The XDG data directory is unavailable".to_owned())
+        .ok_or_else(|| "The launcher data directory is unavailable".to_owned())
 }
 
 async fn prepare_launch_account(

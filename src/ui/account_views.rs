@@ -235,7 +235,7 @@ pub(crate) fn settings_page(app: &mut App, ui: &mut egui::Ui, busy: bool) {
         }
         if app.java_runtimes.is_empty() {
             ui.label(
-                "No Java runtime was found in JAVA_HOME, PATH, SDKMAN, ~/.jdks, or /usr/lib/jvm.",
+                "No Java runtime was found in JAVA_HOME, PATH, ~/.jdks or the platform JDK folders.",
             );
         }
         for runtime in &app.java_runtimes {
