@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,24 +13,13 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
-    name: Build (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-          - os: ubuntu-22.04
-            target: aarch64-unknown-linux-gnu
+  linux:
+    name: Linux (x86_64)
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
 
       - name: Install system dependencies
         run: |
@@ -38,62 +28,145 @@ jobs:
             libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
             libgl1-mesa-dev libegl1-mesa-dev \
             libwayland-dev libxkbcommon-dev \
-            gcc-aarch64-linux-gnu
-
-      - name: Install cross-compilation linker config
-        if: matrix.target == 'aarch64-unknown-linux-gnu'
-        run: |
-          mkdir -p .cargo
-          cat >> .cargo/config.toml <<'EOF'
-[target.aarch64-unknown-linux-gnu]
-linker = "aarch64-linux-gnu-gcc"
-EOF
+            libdbus-1-dev pkg-config wget file
 
       - name: Build
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --release --locked
 
       - name: Package tarball
         run: |
           mkdir -p dist
-          cp target/${{ matrix.target }}/release/cleopatra-launcher dist/
-          tar -czf cleopatra-launcher-${{ matrix.target }}.tar.gz -C dist cleopatra-launcher
-          sha256sum cleopatra-launcher-${{ matrix.target }}.tar.gz > cleopatra-launcher-${{ matrix.target }}.tar.gz.sha256
+          cp target/release/cleopatra-launcher dist/
+          cp LICENSE README.md dist/
+          tar -czf cleopatra-launcher-x86_64-unknown-linux-gnu.tar.gz -C dist .
+          sha256sum cleopatra-launcher-x86_64-unknown-linux-gnu.tar.gz \
+            > cleopatra-launcher-x86_64-unknown-linux-gnu.tar.gz.sha256
 
-      - name: Upload artifacts
+      - name: Build .deb
+        run: |
+          cargo install cargo-deb --locked
+          cargo deb
+          cp target/debian/*.deb .
+
+      - name: Build AppImage
+        run: |
+          wget -q -O linuxdeploy.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy.AppImage
+          mkdir -p .tools
+          ln -sf "$PWD/linuxdeploy.AppImage" .tools/linuxdeploy
+          export PATH="$PWD/.tools:$PATH"
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          ./packaging/build-appimage.sh "${GITHUB_REF_NAME#v}"
+        env:
+          ARCH: x86_64
+
+      - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cleopatra-launcher-${{ matrix.target }}
+          name: linux
           path: |
-            cleopatra-launcher-${{ matrix.target }}.tar.gz
-            cleopatra-launcher-${{ matrix.target }}.tar.gz.sha256
+            cleopatra-launcher-*.tar.gz
+            cleopatra-launcher-*.tar.gz.sha256
+            *.deb
+            Cleopatra-Launcher-*.AppImage
 
-  deb:
-    name: Build .deb (x86_64)
-    runs-on: ubuntu-22.04
+  windows:
+    name: Windows (x86_64)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install system dependencies
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Assemble portable package
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
-            libgl1-mesa-dev libegl1-mesa-dev \
-            libwayland-dev libxkbcommon-dev
-      - name: Install cargo-deb
-        run: cargo install cargo-deb --locked
-      - name: Build .deb
-        run: cargo deb
-      - name: Upload .deb
+          mkdir -p dist
+          cp target/release/cleopatra-launcher.exe dist/
+          cp LICENSE README.md dist/
+          7z a -tzip cleopatra-launcher-windows-x86_64-portable.zip ./dist/*
+          sha256sum cleopatra-launcher-windows-x86_64-portable.zip \
+            > cleopatra-launcher-windows-x86_64-portable.zip.sha256
+
+      - name: Install NSIS
+        run: choco install nsis --no-progress -y
+
+      - name: Build installer
+        shell: bash
+        run: |
+          SETUP="Cleopatra-Launcher-${GITHUB_REF_NAME#v}-windows-x86_64-setup.exe"
+          "/c/Program Files (x86)/NSIS/makensis.exe" \
+            -DAPP_VERSION="${GITHUB_REF_NAME#v}" \
+            -DBINARY="target\\release\\cleopatra-launcher.exe" \
+            -DOUT_FILE="$SETUP" \
+            packaging/windows/installer.nsi
+          sha256sum "$SETUP" > "$SETUP.sha256"
+
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cleopatra-launcher-deb
-          path: target/debian/*.deb
+          name: windows
+          path: |
+            cleopatra-launcher-windows-x86_64-portable.zip
+            cleopatra-launcher-windows-x86_64-portable.zip.sha256
+            Cleopatra-Launcher-*-windows-x86_64-setup.exe
+            Cleopatra-Launcher-*-windows-x86_64-setup.exe.sha256
+
+  macos:
+    name: macOS (universal)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build both architectures
+        run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+          lipo -create \
+            target/aarch64-apple-darwin/release/cleopatra-launcher \
+            target/x86_64-apple-darwin/release/cleopatra-launcher \
+            -output target/cleopatra-launcher-universal
+          lipo -info target/cleopatra-launcher-universal
+
+      - name: Build .app bundle
+        run: |
+          chmod +x packaging/macos/build-app.sh packaging/macos/build-dmg.sh
+          packaging/macos/build-app.sh target/cleopatra-launcher-universal dist
+
+      - name: Build DMG
+        run: |
+          DMG="Cleopatra-Launcher-${GITHUB_REF_NAME#v}-macos-universal.dmg"
+          packaging/macos/build-dmg.sh "dist/Cleopatra Launcher.app" "${GITHUB_REF_NAME#v}"
+          mv "Cleopatra-Launcher-${GITHUB_REF_NAME#v}-macos-universal.dmg" "$DMG"
+          shasum -a 256 "$DMG" > "$DMG.sha256"
+
+      - name: Archive .app
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent "dist/Cleopatra Launcher.app" \
+            Cleopatra-Launcher-macos-universal.app.zip
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            Cleopatra-Launcher-*-macos-universal.dmg
+            Cleopatra-Launcher-*-macos-universal.dmg.sha256
+            Cleopatra-Launcher-macos-universal.app.zip
 
   release:
     name: Publish GitHub release
-    needs: [build, deb]
+    needs: [linux, windows, macos]
     runs-on: ubuntu-22.04
+    if: startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -102,5 +175,5 @@ EOF
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/**/*
+          files: artifacts/**
           generate_release_notes: true
