@@ -92,10 +92,29 @@ pub(crate) fn home_page(app: &mut App, ui: &mut egui::Ui, busy: bool) {
     {
         ui.label(
             egui::RichText::new(
-                "Offline accounts can only join offline-mode servers (online-mode=false). A LAN world opened by a signed-in host checks every guest, so Minecraft answers \"Invalid session (Try restarting your game and your launcher)\" — the host has to allow offline players, for example with e4all or Lan Server Properties.",
+                "Offline accounts can only join offline-mode servers (online-mode=false). A LAN world opened by a signed-in host checks every guest, so Minecraft answers \"Invalid session (Try restarting your game and your launcher)\". The host has to allow offline players — two common ways:",
             )
             .size(12.0)
             .color(theme::text_dim()),
+        );
+        ui.horizontal_wrapped(|ui| {
+            if ui.link("e4all (host mod)").clicked() {
+                let _ = app.commands.send(Command::OpenUrl(
+                    "https://modrinth.com/mod/e4all".to_owned(),
+                ));
+            }
+            if ui.link("Lan Server Properties (host mod)").clicked() {
+                let _ = app.commands.send(Command::OpenUrl(
+                    "https://modrinth.com/mod/lan-server-properties".to_owned(),
+                ));
+            }
+        });
+        ui.label(
+            egui::RichText::new(
+                "Both go on the host's client; the host toggles online-mode off when opening the world to LAN. Or sign in with a Microsoft account that owns Java Edition.",
+            )
+            .size(12.0)
+            .color(theme::text_faint()),
         );
     }
 
